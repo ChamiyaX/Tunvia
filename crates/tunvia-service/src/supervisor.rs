@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, Instant};
 use tunvia_core::config::{choose, tag};
-use tunvia_core::ipc::{Event, Options, State};
+use tunvia_core::ipc::{ConnectionMode, Event, Options, State};
 use tunvia_core::node::Node;
 use tunvia_core::problem::{clock_is_wrong, ProblemKind};
 
@@ -145,6 +145,28 @@ struct Session {
     tags: HashMap<String, String>, // node id -> tag
     tasks: Tasks,
     started: Instant,
+    path: Path,
+    /// (up, down) bytes since this connection came up.
+    total: Arc<Mutex<(u64, u64)>>,
+}
+
+/// How this PC's traffic reaches the core, which the last check has to prove.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Path {
+    Tun,
+    Proxy(u16),
+    /// VPN mode in a test, without an adapter.
+    None,
+}
+
+impl Path {
+    fn of(env: &Env, options: &Options) -> Self {
+        match options.mode {
+            ConnectionMode::SystemProxy | ConnectionMode::Proxy => Self::Proxy(options.proxy_port),
+            ConnectionMode::Vpn if env.tun => Self::Tun,
+            ConnectionMode::Vpn => Self::None,
+        }
+    }
 }
 
 /// Ends the reporting tasks together with the session.
@@ -316,10 +338,10 @@ impl Actor {
 
     fn recheck(&mut self, delay: Duration, restart: bool) {
         let Some(session) = &self.session else { return };
-        let (api, tun) = (session.core.api.clone(), self.env.tun);
+        let (api, path) = (session.core.api.clone(), session.path);
         self.work = Some(Box::pin(async move {
             sleep(delay).await;
-            Outcome::Checked { result: verify(&api, tun, false).await, restart }
+            Outcome::Checked { result: verify(&api, path, false).await, restart }
         }));
     }
 
@@ -423,9 +445,17 @@ impl Actor {
                 sleep(Duration::from_secs(3)).await;
             }
         });
-        let (api, shared) = (session.core.api.clone(), self.shared.clone());
+        let (api, shared, total) = (session.core.api.clone(), self.shared.clone(), session.total.clone());
         let traffic = tokio::spawn(async move {
-            api.traffic(|up_bps, down_bps| shared.send(Event::Traffic { up_bps, down_bps })).await;
+            api.traffic(|up_bps, down_bps| {
+                let (up_total, down_total) = {
+                    let mut t = total.lock().unwrap_or_else(PoisonError::into_inner);
+                    *t = (t.0 + up_bps, t.1 + down_bps);
+                    *t
+                };
+                shared.send(Event::Traffic { up_bps, down_bps, up_total, down_total });
+            })
+            .await;
         });
         session.tasks = Tasks(vec![active.abort_handle(), traffic.abort_handle()]);
     }
@@ -485,8 +515,15 @@ async fn stop_session(session: Session, log: &LogBuf) {
 }
 
 async fn connect(env: &Env, plan: &Plan, shared: &Arc<Shared>, attempt: u64) -> Result<Session, ProblemKind> {
-    if env.tun {
-        let problem = tokio::task::spawn_blocking(|| netwatch::blocking_problem(netwatch::default_route().as_ref()));
+    let path = Path::of(env, &plan.options);
+    if path != Path::None {
+        let problem = tokio::task::spawn_blocking(move || {
+            let route = netwatch::default_route();
+            match path {
+                Path::Tun => netwatch::blocking_problem(route.as_ref()),
+                _ => netwatch::blocking_problem_for_proxy(route.as_ref()),
+            }
+        });
         if let Ok(Some(kind)) = problem.await {
             return Err(kind);
         }
@@ -496,11 +533,11 @@ async fn connect(env: &Env, plan: &Plan, shared: &Arc<Shared>, attempt: u64) -> 
     if left_out > 0 {
         shared.send(Event::LeftOut { count: left_out });
     }
-    let kind = Kind::Tun(plan.options);
+    let kind = Kind::Connection(plan.options);
     let selected = plan.selected.as_deref();
     let core = Running::start(env, &env.data_dir, &nodes, selected, kind, &shared.log, None).await?;
     shared.set(attempt, State::Checking);
-    if let Err(kind) = verify(&core.api, env.tun, selected.is_none() && nodes.len() > 1).await {
+    if let Err(kind) = verify(&core.api, path, selected.is_none() && nodes.len() > 1).await {
         // Never leave a dead tunnel up. The clock can only be checked without it.
         core.stop().await;
         if kind == ProblemKind::ServerUnreachable && local_clock_is_wrong().await {
@@ -509,11 +546,12 @@ async fn connect(env: &Env, plan: &Plan, shared: &Arc<Shared>, attempt: u64) -> 
         return Err(kind);
     }
     let tags = nodes.iter().enumerate().map(|(i, n)| (n.id.clone(), tag(i))).collect();
-    Ok(Session { core, tags, tasks: Tasks::default(), started: Instant::now() })
+    Ok(Session { core, tags, tasks: Tasks::default(), started: Instant::now(), path, total: Arc::default() })
 }
 
-/// Step 5: a request through the server, then a normal one that must travel through the TUN.
-async fn verify(api: &crate::core_api::Api, tun: bool, automatic: bool) -> Result<(), ProblemKind> {
+/// Step 5: a request through the server, then a normal one that must travel
+/// through the TUN or the local proxy.
+async fn verify(api: &crate::core_api::Api, path: Path, automatic: bool) -> Result<(), ProblemKind> {
     let answers = async {
         if automatic {
             api.test_group("auto", 5000).await;
@@ -532,15 +570,20 @@ async fn verify(api: &crate::core_api::Api, tun: bool, automatic: bool) -> Resul
     if !tokio::time::timeout(AUTOMATIC_LIMIT, answers).await.unwrap_or(false) {
         return Err(ProblemKind::ServerUnreachable);
     }
-    if !tun {
+    if path == Path::None {
         return Ok(());
     }
     for _ in 0..2 {
         // A new client each time, so an old connection outside the tunnel is never reused.
-        let Ok(http) = client().timeout(Duration::from_secs(5)).build() else { continue };
+        let mut http = client();
+        if let Path::Proxy(port) = path {
+            let Ok(proxy) = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")) else { continue };
+            http = http.proxy(proxy);
+        }
+        let Ok(http) = http.timeout(Duration::from_secs(5)).build() else { continue };
         if let Ok(r) = http.get(CHECK_URL).send().await {
             // Success alone proves nothing: without the TUN the request would work too.
-            if api.carries(CHECK_HOST, r.remote_addr().map(|a| a.ip())).await {
+            if api.carries(CHECK_HOST, r.remote_addr().map(|a| a.ip()).filter(|ip| !ip.is_loopback())).await {
                 return Ok(());
             }
         }

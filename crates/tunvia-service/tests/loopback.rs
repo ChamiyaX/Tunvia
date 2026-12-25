@@ -10,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast::Receiver;
 use tunvia_core::host::{HostOverride, Sha256Value, Trust};
-use tunvia_core::ipc::{Event, NodeTestResult, Options, State};
+use tunvia_core::ipc::{ConnectionMode, Event, NodeTestResult, Options, State};
 use tunvia_core::links::parse_link;
 use tunvia_core::node::Node;
 use tunvia_core::problem::ProblemKind;
@@ -229,7 +229,7 @@ impl Lab {
     }
 }
 
-async fn wait_for(rx: &mut Receiver<Event>, seconds: u64, want: impl Fn(&Event) -> bool) -> Vec<Event> {
+async fn wait_for(rx: &mut Receiver<Event>, seconds: u64, mut want: impl FnMut(&Event) -> bool) -> Vec<Event> {
     let mut seen = vec![];
     let all = async {
         loop {
@@ -418,6 +418,58 @@ async fn connection_life_cycle() {
     assert!(lab.cores().is_empty());
     assert!(!lab.env.data_dir.join("config.json").exists());
     service.shutdown().await;
+}
+
+/// The two modes without a TUN: a real program can use the proxy, and the numbers add up.
+#[tokio::test(flavor = "multi_thread")]
+async fn local_proxy_modes() {
+    let lab = Lab::new("proxy");
+    let service = supervisor::start(lab.env.clone());
+    let (_, mut rx) = service.subscribe();
+    let port = free_port();
+    let on = |mode, node: Node| Do::Connect {
+        nodes: vec![node],
+        selected: None,
+        options: Options { mode, proxy_port: port, ..Options::default() },
+    };
+    for (mode, node) in [(ConnectionMode::Proxy, lab.ws()), (ConnectionMode::SystemProxy, lab.xhttp())] {
+        service.send(on(mode, node));
+        wait_for(&mut rx, 25, is_on).await;
+        for scheme in ["http", "socks5h"] {
+            let proxy = reqwest::Proxy::all(format!("{scheme}://127.0.0.1:{port}")).unwrap();
+            let http = reqwest::Client::builder().proxy(proxy).build().unwrap();
+            let r = http.get("https://www.gstatic.com/generate_204").send().await.unwrap();
+            assert_eq!(r.status().as_u16(), 204, "{mode:?} {scheme}");
+        }
+        // The totals never go down and include what was just sent.
+        let mut last = 0;
+        let counted = wait_for(&mut rx, 10, |e| {
+            let Event::Traffic { down_bps, down_total, .. } = e else { return false };
+            assert!(*down_total >= last && down_total >= down_bps);
+            last = *down_total;
+            last > 0
+        });
+        counted.await;
+    }
+    // The port must not be reachable from other PCs.
+    let mine = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    if mine.connect("192.0.2.1:9").is_ok() {
+        let ip = mine.local_addr().unwrap().ip();
+        assert!(std::net::TcpStream::connect_timeout(&(ip, port).into(), Duration::from_secs(1)).is_err());
+    }
+    service.send(Do::Disconnect);
+    wait_for(&mut rx, 10, |e| matches!(e, Event::State { state: State::Off, .. })).await;
+
+    let _taken = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    service.send(on(ConnectionMode::Proxy, lab.ws()));
+    let seen = wait_for(&mut rx, 10, |e| problem(e).is_some()).await;
+    assert_eq!(problem(seen.last().unwrap()), Some(ProblemKind::PortInUse));
+    assert!(lab.cores().is_empty());
+    service.shutdown().await;
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
 #[tokio::test(flavor = "multi_thread")]

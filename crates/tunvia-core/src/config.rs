@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Builds the sing-box 1.14 and Xray configs (SPEC 6.2, 6.6 and 6.7).
 use crate::host::{effective, Effective, Trust};
-use crate::ipc::{Options, RouteMode, Stack};
+use crate::ipc::{ConnectionMode, Options, RouteMode, Stack};
 use crate::node::{
     engine, Congestion, Engine, Node, NumRange, Protocol, Tls, Transport, UdpRelay, XhttpExtra, XhttpMode,
 };
@@ -23,8 +23,19 @@ pub struct Loopback {
 pub enum Mode<'a> {
     /// The real connection. `core_paths` are the installed core programs.
     Tun { options: Options, core_paths: &'a [String] },
+    /// A real connection without a TUN: a local HTTP and SOCKS proxy on `options.proxy_port`.
+    Proxy { options: Options },
     /// A short-lived core for tests: no TUN, only a local SOCKS port.
     Probe { inbound: &'a Loopback },
+}
+
+impl<'a> Mode<'a> {
+    pub fn connection(options: Options, core_paths: &'a [String]) -> Self {
+        match options.mode {
+            ConnectionMode::Vpn => Self::Tun { options, core_paths },
+            ConnectionMode::SystemProxy | ConnectionMode::Proxy => Self::Proxy { options },
+        }
+    }
 }
 
 pub struct Input<'a> {
@@ -143,7 +154,8 @@ pub fn build(input: &Input) -> Result<Built, BuildError> {
     outbounds.push(json!({ "type": "direct", "tag": "direct" }));
 
     let mut root = match &input.mode {
-        Mode::Tun { options, core_paths } => tun_sections(*options, core_paths, &xhttp_names),
+        Mode::Tun { options, core_paths } => connection_sections(*options, true, core_paths, &xhttp_names),
+        Mode::Proxy { options } => connection_sections(*options, false, &[], &xhttp_names),
         Mode::Probe { inbound } => probe_sections(inbound),
     };
     root.insert("outbounds".into(), Value::Array(outbounds));
@@ -185,7 +197,7 @@ fn object(v: Value) -> Map<String, Value> {
     }
 }
 
-fn tun_sections(o: Options, core_paths: &[String], xhttp_names: &[String]) -> Map<String, Value> {
+fn connection_sections(o: Options, tun: bool, core_paths: &[String], xhttp_names: &[String]) -> Map<String, Value> {
     let smart = o.route == RouteMode::Smart;
     let mut dns_rules = Vec::new();
     if !xhttp_names.is_empty() {
@@ -198,7 +210,9 @@ fn tun_sections(o: Options, core_paths: &[String], xhttp_names: &[String]) -> Ma
         rules.push(json!({ "process_path": core_paths, "action": "route", "outbound": "direct" }));
     }
     rules.push(json!({ "action": "sniff" }));
-    rules.push(json!({ "protocol": "dns", "action": "hijack-dns" }));
+    if tun {
+        rules.push(json!({ "protocol": "dns", "action": "hijack-dns" }));
+    }
     rules.push(json!({ "ip_is_private": true, "action": "route", "outbound": "direct" }));
     let mut sets = Vec::new();
     let set = |tag: &str, file: &str| json!({ "type": "local", "tag": tag, "format": "binary", "path": format!("rules/{file}") });
@@ -209,9 +223,24 @@ fn tun_sections(o: Options, core_paths: &[String], xhttp_names: &[String]) -> Ma
     if smart {
         dns_rules.push(json!({ "domain_suffix": [".lk"], "action": "route", "server": "dns-local" }));
         rules.push(json!({ "domain_suffix": [".lk"], "action": "route", "outbound": "direct" }));
+        if !tun {
+            // A proxy is given names, and the next rule needs addresses.
+            rules.push(json!({ "action": "resolve" }));
+        }
         rules.push(json!({ "rule_set": ["geoip-lk"], "action": "route", "outbound": "direct" }));
         sets.push(set("geoip-lk", "geoip-lk.srs"));
     }
+    let inbound = if tun {
+        json!({
+            "type": "tun", "tag": "tun-in", "interface_name": TUN_NAME,
+            "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+            "mtu": 1500, "auto_route": true, "strict_route": o.strict_route,
+            "stack": match o.stack { Stack::Mixed => "mixed", Stack::Gvisor => "gvisor" }
+        })
+    } else {
+        // Loopback only, or other people on the network could use the connection.
+        json!({ "type": "mixed", "tag": "proxy-in", "listen": "127.0.0.1", "listen_port": o.proxy_port })
+    };
     object(json!({
         "log": { "level": "info", "timestamp": true },
         "dns": {
@@ -223,12 +252,7 @@ fn tun_sections(o: Options, core_paths: &[String], xhttp_names: &[String]) -> Ma
             "final": "dns-remote",
             "strategy": "ipv4_only"
         },
-        "inbounds": [{
-            "type": "tun", "tag": "tun-in", "interface_name": TUN_NAME,
-            "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-            "mtu": 1500, "auto_route": true, "strict_route": o.strict_route,
-            "stack": match o.stack { Stack::Mixed => "mixed", Stack::Gvisor => "gvisor" }
-        }],
+        "inbounds": [inbound],
         "route": {
             "rules": rules, "rule_set": sets, "final": "proxy",
             "auto_detect_interface": true, "default_domain_resolver": "dns-local"

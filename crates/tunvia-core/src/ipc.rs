@@ -8,7 +8,7 @@ use crate::problem::ProblemKind;
 use crate::subscription::MAX_SERVERS;
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 pub const PIPE_NAME: &str = r"\\.\pipe\tunvia-ipc";
 pub const SERVICE_NAME: &str = "TunviaService";
 pub const MAX_MESSAGE: usize = 1024 * 1024;
@@ -39,9 +39,29 @@ pub enum Request {
     Diagnostics {},
 }
 
+/// What on this PC uses the connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionMode {
+    /// A TUN adapter carries everything.
+    #[default]
+    Vpn,
+    /// A local proxy, which the app also sets as the Windows proxy of the current user.
+    SystemProxy,
+    /// Only a local proxy. Each program has to be set up to use it.
+    Proxy,
+}
+
+pub const DEFAULT_PROXY_PORT: u16 = 2080;
+/// Lower ports belong to well-known Windows services.
+pub const MIN_PROXY_PORT: u16 = 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Options {
+    pub mode: ConnectionMode,
+    /// Loopback only. Not used in VPN mode.
+    pub proxy_port: u16,
     pub route: RouteMode,
     pub block_ads: bool,
     pub strict_route: bool,
@@ -50,7 +70,14 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { route: RouteMode::Everything, block_ads: false, strict_route: true, stack: Stack::Mixed }
+        Self {
+            mode: ConnectionMode::Vpn,
+            proxy_port: DEFAULT_PROXY_PORT,
+            route: RouteMode::Everything,
+            block_ads: false,
+            strict_route: true,
+            stack: Stack::Mixed,
+        }
     }
 }
 
@@ -111,6 +138,9 @@ pub enum Event {
     Traffic {
         up_bps: u64,
         down_bps: u64,
+        /// Since this connection came up.
+        up_total: u64,
+        down_total: u64,
     },
     Active {
         node_id: String,
@@ -175,6 +205,9 @@ pub fn decode_request(body: &[u8]) -> Result<Request, MessageError> {
             Err(MessageError::InvalidServer)
         }
     };
+    if matches!(&request, Request::Connect { options, .. } if options.proxy_port < MIN_PROXY_PORT) {
+        return Err(MessageError::Malformed);
+    }
     match &request {
         Request::Connect { nodes, .. } if nodes.is_empty() => return Err(MessageError::InvalidServer),
         Request::Connect { nodes, .. } | Request::TestLatency { nodes } => check(nodes)?,

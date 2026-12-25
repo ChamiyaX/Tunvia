@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tunvia_core::config::{build, choose, xhttp_count, Built, Input, Loopback, Mode, MAX_XHTTP};
 use tunvia_core::host::{applies, HostOverride, Sha256Value, Trust};
-use tunvia_core::ipc::{Options, RouteMode, Stack};
+use tunvia_core::ipc::{ConnectionMode, Options, RouteMode, Stack};
 use tunvia_core::links::parse_link;
 use tunvia_core::node::{Node, Tls};
 
@@ -29,7 +29,7 @@ fn make(nodes: &[Node], options: Options) -> Built {
     build(&Input {
         nodes,
         selected: None,
-        mode: Mode::Tun { options, core_paths: &paths },
+        mode: Mode::connection(options, &paths),
         api_port: 19090,
         api_secret: "RANDOM_SECRET",
         xhttp: &xhttp,
@@ -101,6 +101,24 @@ fn route_modes() {
     }
     let o = Options { strict_route: false, stack: Stack::Gvisor, ..Options::default() };
     check("route-compatibility", &make(&nodes, o));
+}
+
+/// Without a TUN, nothing may reach beyond this PC and no adapter may appear.
+#[test]
+fn proxy_modes() {
+    let nodes = [node("vless", "normal"), node("xhttp", "normal")];
+    for (name, mode, route, block_ads) in [
+        ("everything", ConnectionMode::Proxy, RouteMode::Everything, false),
+        ("smart-ads", ConnectionMode::SystemProxy, RouteMode::Smart, true),
+    ] {
+        let built = make(&nodes, Options { mode, proxy_port: 2081, route, block_ads, ..Options::default() });
+        check(&format!("proxy-{name}"), &built);
+        let inbounds = built.sing_box["inbounds"].as_array().unwrap();
+        assert_eq!(inbounds.len(), 1);
+        assert_eq!(inbounds[0]["type"], "mixed");
+        assert_eq!(inbounds[0]["listen"], "127.0.0.1");
+        assert_eq!(inbounds[0]["listen_port"], 2081);
+    }
 }
 
 /// Every row of "What works with what", with each field alone and all three.

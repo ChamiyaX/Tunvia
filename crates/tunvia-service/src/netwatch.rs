@@ -83,6 +83,11 @@ pub fn blocking_problem(route: Option<&DefaultRoute>) -> Option<ProblemKind> {
     r.forwarding.then_some(ProblemKind::SharingConflict)
 }
 
+/// A local proxy needs only a way out: another VPN or a hotspot does not get in its way.
+pub fn blocking_problem_for_proxy(route: Option<&DefaultRoute>) -> Option<ProblemKind> {
+    route.is_none().then_some(ProblemKind::NoInternet)
+}
+
 /// Sends a message whenever an IP interface changes, until dropped.
 pub struct Watch {
     handle: HANDLE,

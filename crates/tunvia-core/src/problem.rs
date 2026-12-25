@@ -14,6 +14,8 @@ pub enum ProblemKind {
     CoreBlocked,
     ServiceMissing,
     CoreCrashed,
+    /// Another program uses the local proxy port.
+    PortInUse,
 }
 
 /// Largest clock difference that is still fine.

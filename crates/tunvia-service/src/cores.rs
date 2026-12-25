@@ -14,7 +14,7 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout, Instant};
 use tunvia_core::config::{build, xhttp_count, Input, Loopback, Mode};
-use tunvia_core::ipc::Options;
+use tunvia_core::ipc::{ConnectionMode, Options};
 use tunvia_core::node::Node;
 use tunvia_core::problem::ProblemKind;
 
@@ -71,7 +71,7 @@ impl Env {
 pub type RawLog = Arc<Mutex<Vec<String>>>;
 
 pub enum Kind {
-    Tun(Options),
+    Connection(Options),
     Probe,
 }
 
@@ -83,8 +83,10 @@ pub struct Running {
     job: Arc<Job>,
 }
 
-fn free_ports(count: usize) -> io::Result<Vec<u16>> {
+/// `taken` is the user's own proxy port, which must not be handed out either.
+fn free_ports(count: usize, taken: Option<u16>) -> io::Result<Vec<u16>> {
     // All held open together, so no port is handed out twice.
+    let _taken = taken.map(|p| std::net::TcpListener::bind(("127.0.0.1", p))).transpose()?;
     let held: Vec<_> = (0..count).map(|_| std::net::TcpListener::bind("127.0.0.1:0")).collect::<Result<_, _>>()?;
     held.iter().map(|l| Ok(l.local_addr()?.port())).collect()
 }
@@ -257,7 +259,17 @@ impl Running {
             return Err(ProblemKind::CoreBlocked);
         }
 
-        let ports = free_ports(count + 2).map_err(|e| blocked("no free port", e))?;
+        let proxy_port = match &kind {
+            Kind::Connection(o) if o.mode != ConnectionMode::Vpn => Some(o.proxy_port),
+            _ => None,
+        };
+        if let Some(port) = proxy_port {
+            if let Err(e) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+                log.push("service", &format!("the proxy port cannot be used: {e}"));
+                return Err(ProblemKind::PortInUse);
+            }
+        }
+        let ports = free_ports(count + 2, proxy_port).map_err(|e| blocked("no free port", e))?;
         let make = || -> io::Result<_> {
             let xhttp = ports[2..].iter().map(|p| loopback(*p)).collect::<io::Result<Vec<_>>>()?;
             Ok((win::random_hex(32)?, loopback(ports[1])?, xhttp))
@@ -266,7 +278,8 @@ impl Running {
         let core_paths = [sing_exe.to_string_lossy().into_owned(), xray_exe.to_string_lossy().into_owned()];
         let probe = matches!(kind, Kind::Probe);
         let mode = match kind {
-            Kind::Tun(options) if env.tun => Mode::Tun { options, core_paths: &core_paths },
+            // Without permission for a TUN (tests), VPN mode becomes a probe.
+            Kind::Connection(o) if env.tun || o.mode != ConnectionMode::Vpn => Mode::connection(o, &core_paths),
             _ => Mode::Probe { inbound: &inbound },
         };
         let built = build(&Input { nodes, selected, mode, api_port: ports[0], api_secret: &secret, xhttp: &xhttp })
