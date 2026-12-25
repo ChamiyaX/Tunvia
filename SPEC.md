@@ -803,7 +803,7 @@ Open from **⋯ → Custom SNI / host** on a server or on a subscription heading
 | General | Start with Windows · Connect on start · Language · Theme |
 | Connection | Saved SNI hosts · Block ads · Smart mode explanation · **Advanced** (apps, sites, DNS, local proxy port) |
 | Troubleshooting | Compatibility mode (gVisor) · Strict routing · Copy diagnostics · Repair |
-| About | Version · Licences · Source code · Check for updates |
+| About | Version · Developer (name, description, company, website, support address, country, copyright) · Licences · Source code · Check for updates |
 
 ### Tray
 

@@ -2,12 +2,14 @@
 # Create an environment called "release" with these secrets, and require an approval for it:
 #   SIGN_PFX_BASE64, SIGN_PFX_PASSWORD, UPDATE_PRIVATE_KEY, UPDATE_PRIVATE_KEY_PASSWORD
 # and these variables: UPDATE_URL, UPDATE_PUBKEY.
+# Until UPDATE_URL is set as a variable of the repository, a tag does nothing here.
 # A certificate kept on a hardware token or in a cloud service needs a change in scripts/sign.ps1.
 name: Release
 on:
   push: { tags: ['v*'] }
 jobs:
   installer:
+    if: vars.UPDATE_URL != ''
     runs-on: windows-latest
     environment: release
     permissions: { contents: write }

@@ -250,6 +250,8 @@ pub enum Page {
     Hotspot,
     Source,
     Licences,
+    Developer,
+    Support,
 }
 
 /// Set by the release workflow. Until there is a public repository, the notices are shown.
@@ -266,6 +268,8 @@ pub fn open_page(page: Page) -> Result<()> {
             None => notices()?,
         },
         Page::Licences => notices()?,
+        Page::Developer => "https://helacode.lk".to_owned(),
+        Page::Support => "mailto:support@helacode.lk".to_owned(),
     };
     os::open(&target, None, false).map_err(|_| ())
 }

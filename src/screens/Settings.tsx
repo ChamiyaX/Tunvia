@@ -46,6 +46,35 @@ function Rename({ profile, onClose }: { profile: HostProfile; onClose: () => voi
   );
 }
 
+function Developer() {
+  const t = useT();
+  const link = (page: 'developer' | 'support', text: string) => (
+    <button role="link" className="min-h-10 min-w-10 text-left break-words text-accent underline underline-offset-4" onClick={() => run(backend.openPage(page))}>{text}</button>
+  );
+  const rows = [
+    [t('about.company'), 'HelaCode'],
+    [t('about.website'), link('developer', 'HelaCode')],
+    [t('about.support'), link('support', 'support@helacode.lk')],
+    [t('about.country'), t('about.sriLanka')],
+  ] as const;
+  return (
+    <div className="selectable my-2 rounded-md border border-line bg-surface px-4 py-3">
+      <p className="text-sm text-muted">{t('about.developer')}</p>
+      <p className="text-md font-semibold">Chamidu Rathnayake</p>
+      <p className="mt-1 text-sm text-muted">{t('about.text')}</p>
+      <dl className="mt-2 border-t border-line pt-1">
+        {rows.map(([name, value]) => (
+          <div key={name} className="flex min-h-10 flex-wrap items-center gap-x-3">
+            <dt className="w-24 shrink-0 text-sm text-muted">{name}</dt>
+            <dd className="min-w-0">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-1 border-t border-line pt-2 text-sm text-muted">{t('about.copyright')}</p>
+    </div>
+  );
+}
+
 export function Settings() {
   const t = useT();
   const { view, go } = useStore();
@@ -100,6 +129,7 @@ export function Settings() {
         </Section>
         <Section title={t('settings.about')}>
           <p className="num py-1">{t('settings.version', { version: view.version })}</p>
+          <Developer />
           <div className="flex flex-wrap gap-2 py-2">
             <button className="btn" onClick={() => run(backend.openPage('licences'))}>{t('settings.licences')}</button>
             <button className="btn" onClick={() => run(backend.openPage('source'))}>{t('settings.source')}</button>

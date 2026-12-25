@@ -190,7 +190,7 @@ export type Commands = {
   answerLink(accept: boolean): Promise<void>;
   copyDiagnostics(): Promise<void>;
   repair(): Promise<void>;
-  openPage(page: 'time' | 'hotspot' | 'source' | 'licences'): Promise<void>;
+  openPage(page: 'time' | 'hotspot' | 'source' | 'licences' | 'developer' | 'support'): Promise<void>;
   checkUpdates(): Promise<void>;
 };
 

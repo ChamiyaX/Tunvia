@@ -295,5 +295,15 @@
     "dnsText": "Lookups go through the server, so your internet provider does not see them.",
     "dnsAdguard": "Lookups go through the server. AdGuard also refuses many ads and trackers.",
     "localProxy": "Local proxy"
+  },
+  "about": {
+    "developer": "Developer",
+    "company": "Company",
+    "website": "Website",
+    "support": "Support",
+    "country": "Country",
+    "sriLanka": "Sri Lanka",
+    "text": "An IT professional working in software development, system administration and AI technologies, building practical and reliable software at HelaCode.",
+    "copyright": "© 2026 Chamidu Rathnayake. Free software under GPL-3.0-or-later."
   }
 }

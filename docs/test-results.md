@@ -46,3 +46,8 @@ final build.
 36 of 36 passed from a normal terminal. Started from inside a packaged (MSIX) app, the two checks
 that read the Windows proxy from the registry fail: such an app gives its programs a private copy of
 HKCU. Run this script from a normal terminal.
+
+### Installer 0.1.0 as released
+
+The 30 checks of the installed app were repeated in the VM with this exact file, and the links in
+About were clicked. SHA-256: `db56456dfc7cb341cb8805aa818cfe96cc6a58a228086347f7aa315f1730764f`.

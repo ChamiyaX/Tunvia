@@ -3,8 +3,38 @@
 A Windows app that takes a subscription link or a server link and connects the whole PC through it.
 It is a client only: bring your own server or subscription.
 
-**Status: not released.** It has not yet been tested with a real TUN adapter. Use a VM first; see
-[docs/test-checklist.md](docs/test-checklist.md).
+**Status: early test version.** It works in our Windows 11 test machine
+([what was tested](docs/test-results.md)). Not tried yet: Windows 10, sleep, a standard user account
+and long use.
+
+- VLESS (Reality, Vision, XHTTP), VMess, Trojan, Shadowsocks, Hysteria2, TUIC v5, and subscriptions
+- VPN for the whole PC, system proxy, or a local proxy
+- Choose which apps use the VPN, sites that go direct or are blocked, and the DNS service
+- English and Sinhala, light and dark
+
+## Download
+
+Get the installer from [Releases](https://github.com/ChamiyaX/Tunvia/releases). It has **no Windows
+code signing certificate yet**, so Windows shows "Unknown publisher". Check that the file is ours:
+
+```powershell
+Get-FileHash .\Tunvia_0.1.0_x64-setup.exe
+gpg --import tunvia-signing-key.asc
+gpg --verify Tunvia_0.1.0_x64-setup.exe.asc Tunvia_0.1.0_x64-setup.exe
+```
+
+The first line must match `SHA256SUMS.txt`. The key's fingerprint is
+`04C3 F1FA B804 E1E6 19AB  4EE6 37EB A364 8751 AABE`.
+
+To remove Tunvia, use Settings → Apps in Windows. The helper service, the network adapter and the
+service's data go with it.
+
+## Privacy
+
+Tunvia has no accounts, analytics or crash reports. Besides your own servers and subscriptions, it
+contacts these through your connection: Cloudflare (does the connection work, and its public address
+and country for the server card), Google's `gstatic.com` (measuring servers) and the DNS service you
+choose. Server details are encrypted for your Windows account.
 
 ## Build
 
