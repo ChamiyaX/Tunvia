@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tunvia_core::config::{build, choose, xhttp_count, Built, Input, Loopback, Mode, MAX_XHTTP};
 use tunvia_core::host::{applies, HostOverride, Sha256Value, Trust};
-use tunvia_core::ipc::{ConnectionMode, Options, RouteMode, Stack};
+use tunvia_core::ipc::{ConnectionMode, Dns, Options, RouteMode, Stack};
 use tunvia_core::links::parse_link;
 use tunvia_core::node::{Node, Tls};
+use tunvia_core::rules::{AppsMode, Rules};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -101,6 +102,29 @@ fn route_modes() {
     }
     let o = Options { strict_route: false, stack: Stack::Gvisor, ..Options::default() };
     check("route-compatibility", &make(&nodes, o));
+}
+
+/// The user's own apps, sites and name service (SPEC 6.10).
+#[test]
+fn own_rules() {
+    let nodes = [node("vless", "normal"), node("xhttp", "normal")];
+    let rules = |apps_mode| Rules {
+        apps_mode,
+        apps: vec!["chrome.exe".into(), "My App (x64).exe".into()],
+        direct: vec!["bank.example".into()],
+        blocked: vec!["ads.example".into()],
+    };
+    let with = |o: Options| make(&nodes, o);
+    check("rules-only", &with(Options { rules: rules(AppsMode::Only), dns: Dns::Quad9, ..Options::default() }));
+    let smart = Options { route: RouteMode::Smart, block_ads: true, ..Options::default() };
+    check("rules-except", &with(Options { rules: rules(AppsMode::Except), dns: Dns::Adguard, ..smart.clone() }));
+    check(
+        "rules-proxy",
+        &with(Options { mode: ConnectionMode::Proxy, rules: rules(AppsMode::Only), dns: Dns::Google, ..smart }),
+    );
+    // "Only these apps" without any app must not switch the VPN off for everybody.
+    let nobody = Rules { apps_mode: AppsMode::Only, ..Rules::default() };
+    assert_eq!(with(Options { rules: nobody, ..Options::default() }).sing_box, with(Options::default()).sing_box);
 }
 
 /// Without a TUN, nothing may reach beyond this PC and no adapter may appear.

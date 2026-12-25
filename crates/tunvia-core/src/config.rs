@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Builds the sing-box 1.14 and Xray configs (SPEC 6.2, 6.6 and 6.7).
 use crate::host::{effective, Effective, Trust};
-use crate::ipc::{ConnectionMode, Options, RouteMode, Stack};
+use crate::ipc::{ConnectionMode, Dns, Options, RouteMode, Stack};
 use crate::node::{
     engine, Congestion, Engine, Node, NumRange, Protocol, Tls, Transport, UdpRelay, XhttpExtra, XhttpMode,
 };
+use crate::rules::{app_pattern, AppsMode};
 use serde_json::{json, Map, Value};
 use std::net::IpAddr;
 
@@ -154,8 +155,8 @@ pub fn build(input: &Input) -> Result<Built, BuildError> {
     outbounds.push(json!({ "type": "direct", "tag": "direct" }));
 
     let mut root = match &input.mode {
-        Mode::Tun { options, core_paths } => connection_sections(*options, true, core_paths, &xhttp_names),
-        Mode::Proxy { options } => connection_sections(*options, false, &[], &xhttp_names),
+        Mode::Tun { options, core_paths } => connection_sections(options, true, core_paths, &xhttp_names),
+        Mode::Proxy { options } => connection_sections(options, false, &[], &xhttp_names),
         Mode::Probe { inbound } => probe_sections(inbound),
     };
     root.insert("outbounds".into(), Value::Array(outbounds));
@@ -197,11 +198,28 @@ fn object(v: Value) -> Map<String, Value> {
     }
 }
 
-fn connection_sections(o: Options, tun: bool, core_paths: &[String], xhttp_names: &[String]) -> Map<String, Value> {
+fn connection_sections(o: &Options, tun: bool, core_paths: &[String], xhttp_names: &[String]) -> Map<String, Value> {
     let smart = o.route == RouteMode::Smart;
     let mut dns_rules = Vec::new();
     if !xhttp_names.is_empty() {
         dns_rules.push(json!({ "domain": xhttp_names, "action": "route", "server": "dns-local" }));
+    }
+    // A site and everything under it, but not other names that only end the same.
+    let sites = |list: &[String]| {
+        let under: Vec<String> = list.iter().map(|s| format!(".{s}")).collect();
+        json!({ "domain": list, "domain_suffix": under })
+    };
+    let with = |mut rule: Value, action: Value| {
+        if let (Some(rule), Value::Object(action)) = (rule.as_object_mut(), action) {
+            rule.extend(action);
+        }
+        rule
+    };
+    if !o.rules.blocked.is_empty() {
+        dns_rules.push(with(sites(&o.rules.blocked), json!({ "action": "reject" })));
+    }
+    if !o.rules.direct.is_empty() {
+        dns_rules.push(with(sites(&o.rules.direct), json!({ "action": "route", "server": "dns-local" })));
     }
     let mut rules = Vec::new();
     if !core_paths.is_empty() {
@@ -214,11 +232,30 @@ fn connection_sections(o: Options, tun: bool, core_paths: &[String], xhttp_names
         rules.push(json!({ "protocol": "dns", "action": "hijack-dns" }));
     }
     rules.push(json!({ "ip_is_private": true, "action": "route", "outbound": "direct" }));
+    if !o.rules.blocked.is_empty() {
+        rules.push(with(sites(&o.rules.blocked), json!({ "action": "reject" })));
+    }
     let mut sets = Vec::new();
     let set = |tag: &str, file: &str| json!({ "type": "local", "tag": tag, "format": "binary", "path": format!("rules/{file}") });
     if o.block_ads {
         rules.push(json!({ "rule_set": ["ads"], "action": "reject" }));
         sets.push(set("ads", "geosite-category-ads-all.srs"));
+    }
+    if !o.rules.direct.is_empty() {
+        rules.push(with(sites(&o.rules.direct), json!({ "action": "route", "outbound": "direct" })));
+    }
+    if tun && o.rules.apps_in_use() != AppsMode::All {
+        let only = o.rules.apps_in_use() == AppsMode::Only;
+        let mut apps: Vec<String> = o.rules.apps.iter().map(|a| app_pattern(a)).collect();
+        if only {
+            // The helper's own check has to travel the same way as the chosen apps.
+            apps.push(app_pattern("tunvia-service.exe"));
+        }
+        let mut rule = json!({ "process_path_regex": apps, "action": "route", "outbound": "direct" });
+        if only {
+            rule["invert"] = json!(true);
+        }
+        rules.push(rule);
     }
     if smart {
         dns_rules.push(json!({ "domain_suffix": [".lk"], "action": "route", "server": "dns-local" }));
@@ -245,7 +282,7 @@ fn connection_sections(o: Options, tun: bool, core_paths: &[String], xhttp_names
         "log": { "level": "info", "timestamp": true },
         "dns": {
             "servers": [
-                { "type": "https", "tag": "dns-remote", "server": "1.1.1.1", "detour": "proxy" },
+                dns_remote(o.dns),
                 { "type": "local", "tag": "dns-local" }
             ],
             "rules": dns_rules,
@@ -258,6 +295,17 @@ fn connection_sections(o: Options, tun: bool, core_paths: &[String], xhttp_names
             "auto_detect_interface": true, "default_domain_resolver": "dns-local"
         }
     }))
+}
+
+/// Named by address, so that no other lookup is needed first.
+fn dns_remote(dns: Dns) -> Value {
+    let server = match dns {
+        Dns::Cloudflare => "1.1.1.1",
+        Dns::Google => "8.8.8.8",
+        Dns::Quad9 => "9.9.9.9",
+        Dns::Adguard => "94.140.14.14",
+    };
+    json!({ "type": "https", "tag": "dns-remote", "server": server, "detour": "proxy" })
 }
 
 fn probe_sections(inbound: &Loopback) -> Map<String, Value> {

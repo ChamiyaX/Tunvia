@@ -19,6 +19,7 @@ use tunvia_core::problem::{clock_is_wrong, ProblemKind};
 
 const CHECK_HOST: &str = "cp.cloudflare.com";
 const CHECK_URL: &str = "https://cp.cloudflare.com/generate_204";
+const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
 /// SPEC 6.3: a dead server must be reported within 15 seconds.
 const AUTOMATIC_LIMIT: Duration = Duration::from_secs(11);
 const SETTLE: Duration = Duration::from_secs(2);
@@ -45,6 +46,7 @@ struct Snapshot {
     attempt: u64,
     since: Option<Instant>,
     active: Option<Event>,
+    exit: Option<Event>,
     left_out: usize,
 }
 
@@ -77,6 +79,7 @@ impl Shared {
                 _ => {
                     now.since = None;
                     now.active = None;
+                    now.exit = None;
                 }
             }
         }
@@ -111,6 +114,7 @@ impl Handle {
         let mut first = vec![self.shared.state_event()];
         let now = self.shared.lock();
         first.extend(now.active.clone());
+        first.extend(now.exit.clone());
         if now.left_out > 0 {
             first.push(Event::LeftOut { count: now.left_out });
         }
@@ -208,7 +212,7 @@ pub fn start(env: Env) -> Handle {
     let (events, _) = broadcast::channel(4096);
     let shared = Arc::new(Shared {
         events,
-        now: Mutex::new(Snapshot { state: State::Off, attempt: 0, since: None, active: None, left_out: 0 }),
+        now: Mutex::new(Snapshot { state: State::Off, attempt: 0, since: None, active: None, exit: None, left_out: 0 }),
         log: LogBuf::default(),
     });
     clean(&env.data_dir);
@@ -401,7 +405,7 @@ impl Actor {
         if !known {
             return;
         }
-        let plan = Arc::new(Plan { nodes: plan.nodes.clone(), selected: id.clone(), options: plan.options });
+        let plan = Arc::new(Plan { nodes: plan.nodes.clone(), selected: id.clone(), options: plan.options.clone() });
         self.plan = Some(plan);
         let tag = match (&self.session, &id) {
             (None, _) => None,
@@ -428,11 +432,18 @@ impl Actor {
         let Some(session) = &mut self.session else { return };
         session.tasks = Tasks::default();
         let ids: HashMap<String, String> = session.tags.iter().map(|(id, tag)| (tag.clone(), id.clone())).collect();
-        let (api, shared) = (session.core.api.clone(), self.shared.clone());
+        let (api, shared, path) = (session.core.api.clone(), self.shared.clone(), session.path);
         let active = tokio::spawn(async move {
             let mut last = None;
+            let mut exit_of = None;
+            let mut tries = 0;
             loop {
                 if let Some((tag, latency_ms)) = api.active().await {
+                    if exit_of.as_ref() != Some(&tag) {
+                        exit_of = Some(tag.clone());
+                        shared.lock().exit = None;
+                        tries = 3;
+                    }
                     if let Some(node_id) = ids.get(&tag).cloned() {
                         let event = Event::Active { node_id, latency_ms };
                         if last.as_ref() != Some(&event) {
@@ -440,6 +451,14 @@ impl Actor {
                             shared.send(event.clone());
                             last = Some(event);
                         }
+                    }
+                }
+                if tries > 0 && path != Path::None {
+                    tries -= 1;
+                    if let Some(event) = where_it_ends(path).await {
+                        tries = 0;
+                        shared.lock().exit = Some(event.clone());
+                        shared.send(event);
                     }
                 }
                 sleep(Duration::from_secs(3)).await;
@@ -533,7 +552,7 @@ async fn connect(env: &Env, plan: &Plan, shared: &Arc<Shared>, attempt: u64) -> 
     if left_out > 0 {
         shared.send(Event::LeftOut { count: left_out });
     }
-    let kind = Kind::Connection(plan.options);
+    let kind = Kind::Connection(plan.options.clone());
     let selected = plan.selected.as_deref();
     let core = Running::start(env, &env.data_dir, &nodes, selected, kind, &shared.log, None).await?;
     shared.set(attempt, State::Checking);
@@ -574,13 +593,7 @@ async fn verify(api: &crate::core_api::Api, path: Path, automatic: bool) -> Resu
         return Ok(());
     }
     for _ in 0..2 {
-        // A new client each time, so an old connection outside the tunnel is never reused.
-        let mut http = client();
-        if let Path::Proxy(port) = path {
-            let Ok(proxy) = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")) else { continue };
-            http = http.proxy(proxy);
-        }
-        let Ok(http) = http.timeout(Duration::from_secs(5)).build() else { continue };
+        let Some(http) = client_through(path) else { continue };
         if let Ok(r) = http.get(CHECK_URL).send().await {
             // Success alone proves nothing: without the TUN the request would work too.
             if api.carries(CHECK_HOST, r.remote_addr().map(|a| a.ip()).filter(|ip| !ip.is_loopback())).await {
@@ -590,6 +603,31 @@ async fn verify(api: &crate::core_api::Api, path: Path, automatic: bool) -> Resu
         sleep(Duration::from_millis(500)).await;
     }
     Err(ProblemKind::TunnelNotCarryingTraffic)
+}
+
+/// A new client each time, so an old connection outside the tunnel is never reused.
+fn client_through(path: Path) -> Option<reqwest::Client> {
+    let mut http = client();
+    if let Path::Proxy(port) = path {
+        http = http.proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok()?);
+    }
+    http.timeout(Duration::from_secs(5)).build().ok()
+}
+
+/// Asks Cloudflare which address and country the connection has from outside. Never logged.
+async fn where_it_ends(path: Path) -> Option<Event> {
+    let r = client_through(path)?.get(TRACE_URL).send().await.ok()?;
+    if !r.status().is_success() || r.content_length().is_some_and(|n| n > 4096) {
+        return None;
+    }
+    parse_trace(&r.text().await.ok()?)
+}
+
+fn parse_trace(text: &str) -> Option<Event> {
+    let field = |name: &str| text.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('=')).map(str::trim);
+    // XX is unknown and T1 is Tor; neither is a country.
+    let country = field("loc").filter(|c| c.len() == 2 && *c != "XX" && c.bytes().all(|b| b.is_ascii_uppercase()));
+    Some(Event::Exit { ip: field("ip")?.parse().ok()?, country: country.map(str::to_owned) })
 }
 
 async fn local_clock_is_wrong() -> bool {

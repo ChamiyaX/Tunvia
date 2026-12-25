@@ -1,0 +1,309 @@
+{
+  "sing_box": {
+    "dns": {
+      "final": "dns-remote",
+      "rules": [
+        {
+          "action": "route",
+          "domain": [
+            "xhttp.example.com"
+          ],
+          "server": "dns-local"
+        },
+        {
+          "action": "reject",
+          "domain": [
+            "ads.example"
+          ],
+          "domain_suffix": [
+            ".ads.example"
+          ]
+        },
+        {
+          "action": "route",
+          "domain": [
+            "bank.example"
+          ],
+          "domain_suffix": [
+            ".bank.example"
+          ],
+          "server": "dns-local"
+        },
+        {
+          "action": "route",
+          "domain_suffix": [
+            ".lk"
+          ],
+          "server": "dns-local"
+        }
+      ],
+      "servers": [
+        {
+          "detour": "proxy",
+          "server": "94.140.14.14",
+          "tag": "dns-remote",
+          "type": "https"
+        },
+        {
+          "tag": "dns-local",
+          "type": "local"
+        }
+      ],
+      "strategy": "ipv4_only"
+    },
+    "experimental": {
+      "cache_file": {
+        "enabled": true,
+        "path": "cache.db"
+      },
+      "clash_api": {
+        "access_control_allow_origin": [
+          "http://127.0.0.1"
+        ],
+        "external_controller": "127.0.0.1:19090",
+        "secret": "RANDOM_SECRET"
+      }
+    },
+    "inbounds": [
+      {
+        "address": [
+          "172.19.0.1/30",
+          "fdfe:dcba:9876::1/126"
+        ],
+        "auto_route": true,
+        "interface_name": "Tunvia",
+        "mtu": 1500,
+        "stack": "mixed",
+        "strict_route": true,
+        "tag": "tun-in",
+        "type": "tun"
+      }
+    ],
+    "log": {
+      "level": "info",
+      "timestamp": true
+    },
+    "outbounds": [
+      {
+        "default": "auto",
+        "interrupt_exist_connections": true,
+        "outbounds": [
+          "auto",
+          "n-1",
+          "n-2"
+        ],
+        "tag": "proxy",
+        "type": "selector"
+      },
+      {
+        "interval": "5m",
+        "outbounds": [
+          "n-1",
+          "n-2"
+        ],
+        "tag": "auto",
+        "tolerance": 50,
+        "type": "urltest",
+        "url": "https://www.gstatic.com/generate_204"
+      },
+      {
+        "server": "server.example.com",
+        "server_port": 443,
+        "tag": "n-1",
+        "tls": {
+          "enabled": true,
+          "server_name": "server.example.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "transport": {
+          "early_data_header_name": "Sec-WebSocket-Protocol",
+          "headers": {
+            "Host": "cdn.example.com"
+          },
+          "max_early_data": 2048,
+          "path": "/ws",
+          "type": "ws"
+        },
+        "type": "vless",
+        "uuid": "bf000d23-0752-40b4-affe-68f7707a9661"
+      },
+      {
+        "password": "RANDOM_PASSWORD",
+        "server": "127.0.0.1",
+        "server_port": 41000,
+        "tag": "n-2",
+        "type": "socks",
+        "username": "RANDOM_USER",
+        "version": "5"
+      },
+      {
+        "tag": "direct",
+        "type": "direct"
+      }
+    ],
+    "route": {
+      "auto_detect_interface": true,
+      "default_domain_resolver": "dns-local",
+      "final": "proxy",
+      "rule_set": [
+        {
+          "format": "binary",
+          "path": "rules/geosite-category-ads-all.srs",
+          "tag": "ads",
+          "type": "local"
+        },
+        {
+          "format": "binary",
+          "path": "rules/geoip-lk.srs",
+          "tag": "geoip-lk",
+          "type": "local"
+        }
+      ],
+      "rules": [
+        {
+          "action": "route",
+          "outbound": "direct",
+          "process_path": [
+            "C:\\Program Files\\Tunvia\\sing-box.exe",
+            "C:\\Program Files\\Tunvia\\xray.exe"
+          ]
+        },
+        {
+          "action": "sniff"
+        },
+        {
+          "action": "hijack-dns",
+          "protocol": "dns"
+        },
+        {
+          "action": "route",
+          "ip_is_private": true,
+          "outbound": "direct"
+        },
+        {
+          "action": "reject",
+          "domain": [
+            "ads.example"
+          ],
+          "domain_suffix": [
+            ".ads.example"
+          ]
+        },
+        {
+          "action": "reject",
+          "rule_set": [
+            "ads"
+          ]
+        },
+        {
+          "action": "route",
+          "domain": [
+            "bank.example"
+          ],
+          "domain_suffix": [
+            ".bank.example"
+          ],
+          "outbound": "direct"
+        },
+        {
+          "action": "route",
+          "outbound": "direct",
+          "process_path_regex": [
+            "(?i)[\\\\/]chrome\\.exe$",
+            "(?i)[\\\\/]My\\ App\\ \\(x64\\)\\.exe$"
+          ]
+        },
+        {
+          "action": "route",
+          "domain_suffix": [
+            ".lk"
+          ],
+          "outbound": "direct"
+        },
+        {
+          "action": "route",
+          "outbound": "direct",
+          "rule_set": [
+            "geoip-lk"
+          ]
+        }
+      ]
+    }
+  },
+  "xray": {
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 41000,
+        "protocol": "socks",
+        "settings": {
+          "auth": "password",
+          "ip": "127.0.0.1",
+          "udp": true,
+          "users": [
+            {
+              "pass": "RANDOM_PASSWORD",
+              "user": "RANDOM_USER"
+            }
+          ]
+        },
+        "tag": "in-2"
+      }
+    ],
+    "log": {
+      "access": "none",
+      "logLevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "vless",
+        "settings": {
+          "address": "xhttp.example.com",
+          "encryption": "none",
+          "id": "bf000d23-0752-40b4-affe-68f7707a9661",
+          "port": 443
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "security": "tls",
+          "tlsSettings": {
+            "fingerprint": "chrome",
+            "serverName": "xhttp.example.com"
+          },
+          "xhttpSettings": {
+            "host": "xhttp.example.com",
+            "mode": "auto",
+            "noGRPCHeader": false,
+            "noSSEHeader": true,
+            "path": "/x",
+            "scMaxEachPostBytes": "1000000-1000000",
+            "scMinPostsIntervalMs": "30-30",
+            "xPaddingBytes": "100-1000",
+            "xmux": {
+              "cMaxReuseTimes": "64-128",
+              "hKeepAlivePeriod": 0,
+              "hMaxRequestTimes": "600-900",
+              "hMaxReusableSecs": "1800-3000",
+              "maxConcurrency": "16-32",
+              "maxConnections": "0-0"
+            }
+          }
+        },
+        "tag": "out-2"
+      }
+    ],
+    "routing": {
+      "rules": [
+        {
+          "inboundTag": [
+            "in-2"
+          ],
+          "outboundTag": "out-2"
+        }
+      ]
+    }
+  }
+}

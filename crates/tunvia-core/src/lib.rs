@@ -8,4 +8,5 @@ pub mod links;
 pub mod node;
 pub mod problem;
 pub mod redact;
+pub mod rules;
 pub mod subscription;

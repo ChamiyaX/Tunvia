@@ -5,10 +5,12 @@
 //! `deny_unknown_fields`, which would break rule 1 of SPEC 7.
 use crate::node::Node;
 use crate::problem::ProblemKind;
+use crate::rules::Rules;
 use crate::subscription::MAX_SERVERS;
 use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 pub const PIPE_NAME: &str = r"\\.\pipe\tunvia-ipc";
 pub const SERVICE_NAME: &str = "TunviaService";
 pub const MAX_MESSAGE: usize = 1024 * 1024;
@@ -56,7 +58,19 @@ pub const DEFAULT_PROXY_PORT: u16 = 2080;
 /// Lower ports belong to well-known Windows services.
 pub const MIN_PROXY_PORT: u16 = 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Who answers name lookups that go through the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Dns {
+    #[default]
+    Cloudflare,
+    Google,
+    Quad9,
+    /// Also refuses ad and tracking names.
+    Adguard,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Options {
     pub mode: ConnectionMode,
@@ -66,6 +80,8 @@ pub struct Options {
     pub block_ads: bool,
     pub strict_route: bool,
     pub stack: Stack,
+    pub dns: Dns,
+    pub rules: Rules,
 }
 
 impl Default for Options {
@@ -77,6 +93,8 @@ impl Default for Options {
             block_ads: false,
             strict_route: true,
             stack: Stack::Mixed,
+            dns: Dns::Cloudflare,
+            rules: Rules::default(),
         }
     }
 }
@@ -150,6 +168,11 @@ pub enum Event {
         node_id: String,
         ms: Option<u32>,
     },
+    /// Where the connection comes out: what other people on the internet see.
+    Exit {
+        ip: IpAddr,
+        country: Option<String>,
+    },
     NodeTest {
         node_id: String,
         result: NodeTestResult,
@@ -205,8 +228,10 @@ pub fn decode_request(body: &[u8]) -> Result<Request, MessageError> {
             Err(MessageError::InvalidServer)
         }
     };
-    if matches!(&request, Request::Connect { options, .. } if options.proxy_port < MIN_PROXY_PORT) {
-        return Err(MessageError::Malformed);
+    if let Request::Connect { options, .. } = &request {
+        if options.proxy_port < MIN_PROXY_PORT || !options.rules.is_valid() {
+            return Err(MessageError::Malformed);
+        }
     }
     match &request {
         Request::Connect { nodes, .. } if nodes.is_empty() => return Err(MessageError::InvalidServer),
