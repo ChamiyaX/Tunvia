@@ -1,0 +1,200 @@
+{
+  "app": "Tunvia",
+  "state": {
+    "off": "Not connected",
+    "starting": "Connecting…",
+    "checking": "Checking the connection…",
+    "stopping": "Disconnecting…",
+    "on": "Connected"
+  },
+  "home": {
+    "empty": "Add a server to get started",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "cancel": "Cancel connecting",
+    "auto": "Automatic",
+    "chosenAuto": "Chosen automatically",
+    "chosenByYou": "Chosen by you",
+    "fastest": "Uses the fastest server",
+    "routing": "What goes through the VPN",
+    "download": "Download",
+    "upload": "Upload",
+    "usageLeft": "{{left}} of {{total}} left",
+    "used": "{{used}} used",
+    "days": "{{days}} days",
+    "leftOut": "{{count}} XHTTP servers were left out. A connection can use 50."
+  },
+  "route": {
+    "everything": "Everything",
+    "smart": "Smart"
+  },
+  "problem": {
+    "NoInternet": {
+      "text": "You're offline. Check your Wi-Fi or cable.",
+      "button": "Try again"
+    },
+    "ServerUnreachable": {
+      "text": "This server isn't answering.",
+      "button": "Try another server"
+    },
+    "SubscriptionExpired": {
+      "text": "This subscription has ended or run out of data.",
+      "button": "Update subscription"
+    },
+    "ClockWrong": {
+      "text": "Your PC's clock is wrong, so secure servers refuse it.",
+      "button": "Open time settings"
+    },
+    "SharingConflict": {
+      "text": "Mobile hotspot or internet sharing is blocking the VPN.",
+      "button": "Open hotspot settings"
+    },
+    "OtherVpn": {
+      "text": "Another VPN is on. Turn it off first.",
+      "button": "Try again"
+    },
+    "TunnelNotCarryingTraffic": {
+      "text": "The server works, but Windows isn't using it.",
+      "button": "Restart connection"
+    },
+    "CoreBlocked": {
+      "text": "Antivirus may have removed part of Tunvia.",
+      "button": "Repair"
+    },
+    "ServiceMissing": {
+      "text": "Tunvia's helper isn't running.",
+      "button": "Repair"
+    },
+    "CoreCrashed": {
+      "text": "The connection keeps stopping.",
+      "button": "Copy diagnostics"
+    }
+  },
+  "servers": {
+    "title": "Servers",
+    "add": "Add servers",
+    "search": "Search",
+    "none": "No server matches",
+    "noAnswer": "No answer",
+    "ms": "{{ms}} ms",
+    "customHost": "Custom host",
+    "notVerified": "Not verified",
+    "update": "Update",
+    "updateFailed": "Couldn't update. The old list is still here.",
+    "more": "More for {{name}}",
+    "details": "Server details",
+    "remove": "Remove",
+    "removeAsk": "Remove {{name}}?",
+    "manual": "My servers"
+  },
+  "add": {
+    "paste": "Paste link",
+    "pasteFound": "Paste the link you copied",
+    "qr": "Scan QR image",
+    "file": "Open file",
+    "httpTitle": "This link isn't secure",
+    "httpText": "Anyone on the network could read or change your server list. Add it anyway?",
+    "httpYes": "Add anyway",
+    "linkTitle": "Add servers from {{host}}?",
+    "linkText": "A link on your PC asked Tunvia to add this. Only continue if you trust it.",
+    "linkYes": "Add"
+  },
+  "details": {
+    "protocol": "Protocol",
+    "transport": "Connection type",
+    "security": "Security",
+    "address": "Address",
+    "port": "Port"
+  },
+  "host": {
+    "title": "Custom SNI / host",
+    "saved": "Use saved",
+    "none": "None",
+    "sni": "SNI",
+    "host": "Host",
+    "address": "Address",
+    "changeAddress": "Change connection address",
+    "own": "The server's own value",
+    "reality": "This server uses Reality. Only names that the server allows will work.",
+    "reconnects": "Saving will reconnect you.",
+    "test": "Test",
+    "testing": "Testing…",
+    "save": "Save",
+    "reset": "Reset",
+    "saveProfile": "Save as profile…",
+    "profileName": "Name",
+    "skipped": "Saved. {{count}} servers can't use it.",
+    "use": "Use {{host}}",
+    "empty": "Enter a name.",
+    "too_long": "This is too long.",
+    "not_a_host": "Enter a name such as example.com.",
+    "sni_is_ip": "An SNI can't be an IP address.",
+    "trustTitle": "The server's certificate couldn't be checked",
+    "trustText": "Paste the SHA-256 value from your provider, or connect without checking.",
+    "pin": "SHA-256 value",
+    "badPin": "This isn't a SHA-256 value.",
+    "usePin": "Use this value",
+    "skip": "Connect without checking",
+    "skipWarn": "Without checking, someone on your network could pretend to be the server.",
+    "result": {
+      "address_not_reached": "Can't reach this address.",
+      "tls_failed": "The server refused this SNI.",
+      "certificate_mismatch": "The server's certificate doesn't match.",
+      "host_refused": "The server refused this host.",
+      "no_answer": "This server isn't answering.",
+      "works": "Works · {{ms}} ms"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "startWithWindows": "Start with Windows",
+    "connectOnStart": "Connect on start",
+    "language": "Language",
+    "theme": "Theme",
+    "themeSystem": "Same as Windows",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "connection": "Connection",
+    "savedHosts": "Saved SNI hosts",
+    "noHosts": "None saved yet",
+    "blockAds": "Block ads",
+    "smartTitle": "About Smart mode",
+    "smartText": "Your home network and Sri Lankan sites go direct. Everything else uses the VPN. Your internet provider can see which .lk sites you look up.",
+    "troubleshooting": "Troubleshooting",
+    "gvisor": "Compatibility mode",
+    "gvisorText": "Try this if connecting works but pages don't load.",
+    "strict": "Strict routing",
+    "strictText": "Turn this off if VirtualBox or a similar app loses its network.",
+    "copy": "Copy diagnostics",
+    "repair": "Repair",
+    "about": "About",
+    "version": "Version {{version}}",
+    "licences": "Licences",
+    "source": "Source code",
+    "updates": "Check for updates",
+    "rename": "Rename",
+    "delete": "Delete",
+    "deleteAsk": "Delete {{name}}?",
+    "deleteUsers": "Used by: {{names}}. They will go back to their own values."
+  },
+  "notice": {
+    "imported_one": "Added {{count}} server.",
+    "imported_other": "Added {{count}} servers.",
+    "importedSome_one": "Added {{count}} server. {{skipped}} couldn't be read.",
+    "importedSome_other": "Added {{count}} servers. {{skipped}} couldn't be read.",
+    "nothingFound": "No servers found there.",
+    "copied": "Diagnostics copied. Server details are hidden.",
+    "failed": "That didn't work. Try again.",
+    "upToDate": "You have the latest version.",
+    "noUpdates": "This build can't check for updates."
+  },
+  "common": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "close": "Close"
+  },
+  "tray": {
+    "quit": "Quit"
+  }
+}

@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Development only. Never part of a release build (see backend.ts).
+import type { AppEvent, Backend, HostOverride, ProblemKind, Server, State, View } from './types';
+
+export const PROBLEMS: ProblemKind[] = [
+  'NoInternet', 'ServerUnreachable', 'SubscriptionExpired', 'ClockWrong', 'SharingConflict',
+  'OtherVpn', 'TunnelNotCarryingTraffic', 'CoreBlocked', 'ServiceMissing', 'CoreCrashed',
+];
+export const FAKE_STATES = ['empty', 'off', 'starting', 'checking', 'on', ...PROBLEMS] as const;
+
+const params = new URLSearchParams(location.search);
+const names = ['Singapore 1', 'Singapore 2', 'Germany 1', 'ශ්‍රී ලංකා 🇱🇰', 'Japan 1', 'India 3', 'France 2', 'A very long server name that a provider really might send us'];
+const count = Number(params.get('servers') ?? names.length);
+const servers: Server[] = Array.from({ length: count }, (_, i) => ({
+  id: `s${i}`,
+  name: names[i] ?? `Server ${i + 1}`,
+  customHost: i === 1,
+  notVerified: i === 2,
+}));
+
+const none: HostOverride = { sni: null, host: null, address: null, trust: { kind: 'normal' } };
+let view: View = {
+  groups: [
+    { id: 'g1', name: 'My subscription', subscription: true, servers, updateFailed: false,
+      usage: { used: 37.6e9, total: 50e9, expire: Date.now() / 1000 + 9 * 86400 } },
+  ],
+  selected: null,
+  settings: {
+    route: 'everything', block_ads: false, strict_route: true, gvisor: false, start_with_windows: false,
+    connect_on_start: false, language: params.get('lang') === 'si' ? 'si' : 'en',
+    theme: (params.get('theme') as 'light' | 'dark' | null) ?? 'system',
+  },
+  profiles: [{ id: 'p1', name: 'Work network', value: { ...none, sni: 'custom.example.net' } }],
+  leftOut: 0,
+  version: '0.1.0',
+};
+const allGroups = view.groups;
+let each: (e: AppEvent) => void = () => {};
+let timer: number | undefined;
+
+const pushView = (next: Partial<View> = {}) => {
+  view = { ...view, ...next };
+  each({ type: 'view', view });
+};
+
+export function showFake(name: string) {
+  clearInterval(timer);
+  pushView({ groups: name === 'empty' ? [] : allGroups });
+  const kind = PROBLEMS.find((p) => p === name);
+  const state: State = kind
+    ? { name: 'problem', kind }
+    : name === 'on'
+      ? { name: 'on', seconds: 2530 }
+      : { name: name === 'starting' || name === 'checking' ? name : 'off' };
+  each({ type: 'state', state });
+  if (name === 'on') {
+    const tick = () => each({ type: 'traffic', up: 310_000, down: 4_200_000 });
+    each({ type: 'active', id: 's1', ms: 48 });
+    tick();
+    timer = window.setInterval(tick, 1000);
+  }
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export const fakeBackend: Backend = {
+  async listen(f) {
+    each = f;
+    return () => {};
+  },
+  async load() {
+    showFake(params.get('state') ?? 'off');
+  },
+  async connect() {
+    showFake('starting');
+    await wait(700);
+    showFake('checking');
+    await wait(700);
+    showFake('on');
+  },
+  async disconnect() { showFake('off'); },
+  async select(id) { pushView({ selected: id }); },
+  async setSettings(settings) { pushView({ settings }); },
+  async clipboardHasLink() { return params.has('clipboard'); },
+  async pasteLink() {
+    showFake('off');
+    return { added: 18, skipped: 2, reasons: ['uses a plugin'], insecureUrl: false };
+  },
+  async importQr() { return null; },
+  async importFile() { return null; },
+  async updateSubscription() {},
+  async removeGroup(id) { pushView({ groups: view.groups.filter((g) => g.id !== id) }); },
+  async removeServer(id) {
+    pushView({ groups: view.groups.map((g) => ({ ...g, servers: g.servers.filter((s) => s.id !== id) })) });
+  },
+  async testLatency() {
+    servers.slice(0, 40).forEach((s, i) => each({ type: 'latency', id: s.id, ms: i === 2 ? null : 40 + i * 6 }));
+  },
+  async serverDetails(id) {
+    return {
+      id, name: servers.find((s) => s.id === id)?.name ?? id, protocol: 'VLESS', transport: 'WebSocket', security: 'TLS',
+      address: 'server.example.com', port: 443, sni: 'server.example.com', host: 'server.example.com', xhttp: false,
+      applies: { sni: true, host: true, address: true, sni_warning: params.has('reality'), can_skip_verification: true }, own: null,
+    };
+  },
+  async groupHost() { return null; },
+  async testHost() { await wait(300); return { name: 'works', ms: 84 }; },
+  async saveHost(_, value) {
+    return value.sni === 'https://example.com/x'
+      ? { status: 'invalid', field: 'sni', problem: { suggest: 'example.com' } }
+      : params.has('trust') && value.trust.kind === 'normal' ? { status: 'needs_trust' } : { status: 'saved', skipped: 0 };
+  },
+  async saveProfile(name, value) {
+    pushView({ profiles: [...view.profiles, { id: `p${view.profiles.length + 1}`, name, value }] });
+    return { status: 'saved', skipped: 0 };
+  },
+  async renameProfile(id, name) { pushView({ profiles: view.profiles.map((p) => (p.id === id ? { ...p, name } : p)) }); },
+  async profileUsers() { return ['Singapore 2']; },
+  async deleteProfile(id) { pushView({ profiles: view.profiles.filter((p) => p.id !== id) }); },
+  async answerLink() {},
+  async copyDiagnostics() { each({ type: 'notice', key: 'copied' }); },
+  async repair() {},
+  async openPage() {},
+  async checkUpdates() { each({ type: 'notice', key: 'noUpdates' }); },
+};

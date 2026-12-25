@@ -1,0 +1,243 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+@import 'tailwindcss';
+
+:root {
+  --bg: #f6f7f7;
+  --surface: #ffffff;
+  --line: #dfe3e4;
+  --text: #14181a;
+  --muted: #5b6468;
+  --accent: #0b6e5f;
+  --on-accent: #ffffff;
+  --warn: #9a5b00;
+  --danger: #b3261e;
+  --radius: 10px;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', 'Nirmala UI', sans-serif;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --bg: #111415;
+  --surface: #1a1e20;
+  --line: #2b3134;
+  --text: #eceff0;
+  --muted: #9ba5a9;
+  --accent: #4cc9b0;
+  --on-accent: #0a1f1b;
+  --warn: #e8b45a;
+  --danger: #f2857c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --text-*: initial;
+  --text-lg: 20px;
+  --text-md: 15px;
+  --text-sm: 13px;
+  --radius-*: initial;
+  --radius-md: var(--radius);
+}
+
+/* In layers, so that utility classes can override these. */
+@layer base {
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  user-select: none;
+  overflow: hidden;
+}
+/* Windows 11 draws Mica behind the window. */
+[data-mica='true'] body {
+  background: transparent;
+}
+:lang(si) body,
+body:lang(si) {
+  line-height: 1.6;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: default;
+}
+button:disabled {
+  opacity: 0.55;
+}
+button,
+input,
+select,
+[role='switch'] {
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms,
+    opacity 150ms;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input,
+.selectable {
+  user-select: text;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+}
+
+@layer components {
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+.btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.btn-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+}
+.icon-btn:hover {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.field {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.field[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.power {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 120px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+}
+.power[data-state='on'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.power[data-state='problem'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.power[data-state='busy'] {
+  border-color: var(--line);
+}
+.power[data-state='busy']::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+dialog {
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+  /* The ring still shows that something is happening, without turning. */
+  .power[data-state='busy']::after {
+    animation: none;
+    border-color: var(--accent);
+    border-style: dashed;
+  }
+}
+@media (forced-colors: active) {
+  .power[data-state='on'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  [aria-checked='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
