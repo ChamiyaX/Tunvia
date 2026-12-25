@@ -9,6 +9,7 @@ const KEEP: &[&str] =
     &["www.gstatic.com", "cp.cloudflare.com", "sing-box.exe", "xray.exe", "config.json", "xray.json", "cache.db"];
 
 pub fn redact(line: &str) -> String {
+    let line = &hide_user_folder(line);
     let mut out = String::with_capacity(line.len());
     let mut token = String::new();
     // Splits on anything that cannot be part of a host, ID or link-safe secret.
@@ -23,6 +24,41 @@ pub fn redact(line: &str) -> String {
     }
     push_token(&mut out, &token);
     out
+}
+
+/// `C:\Users\Name\app.exe`: the core logs the path of each program, and it names the person.
+fn hide_user_folder(line: &str) -> String {
+    const FOLDER: &str = "users";
+    let slash = |c: char| c == '\\' || c == '/';
+    let lower = line.to_ascii_lowercase(); // Keeps every byte position.
+    let (mut out, mut done) = (String::with_capacity(line.len()), 0);
+    for (at, _) in lower.match_indices(FOLDER) {
+        let after = at + FOLDER.len();
+        let name = line.len() - line[after..].trim_start_matches(slash).len();
+        // Only a folder on a drive: `/users/` in a web address is something else.
+        let on_drive = line[..at].ends_with(slash) && line[..at].trim_end_matches(slash).ends_with(':');
+        if at < done || name == after || !on_drive {
+            continue;
+        }
+        out.push_str(&line[done..name]);
+        out.push_str(HIDDEN);
+        done = line[name..].find(slash).map_or(line.len(), |end| name + end);
+    }
+    out + &line[done..]
+}
+
+/// An address with something attached, such as `tcp:203.0.113.9:443` or `203.0.113.9:443-`.
+fn holds_address(t: &str) -> bool {
+    let public = |ip: IpAddr| !ip.is_loopback() && !ip.is_unspecified();
+    let v4 = t
+        .split(|c: char| !c.is_ascii_digit() && c != '.')
+        .filter_map(|p| p.trim_matches('.').parse::<std::net::Ipv4Addr>().ok())
+        .any(|ip| public(ip.into()));
+    let bare = t.split('%').next().unwrap_or_default().trim_matches(|c| "-+~".contains(c));
+    let bare = bare.strip_prefix("tcp:").or_else(|| bare.strip_prefix("udp:")).unwrap_or(bare);
+    let v6 = |a: &str| a.parse::<std::net::Ipv6Addr>().is_ok_and(|ip| public(ip.into()));
+    // An IPv6 address that ends in an IPv4 one was already judged by those numbers.
+    v4 || (!bare.contains('.') && (v6(bare) || bare.rsplit_once(':').is_some_and(|(a, _)| v6(a))))
 }
 
 fn push_token(out: &mut String, token: &str) {
@@ -48,7 +84,7 @@ fn is_sensitive(t: &str) -> bool {
     if let Ok(ip) = t.parse::<IpAddr>().or_else(|_| host.parse::<IpAddr>()) {
         return !ip.is_loopback() && !ip.is_unspecified();
     }
-    if uuid::Uuid::try_parse(t).is_ok() {
+    if holds_address(t) || uuid::Uuid::try_parse(t).is_ok() {
         return true;
     }
     let is_name = |h: &str| {
@@ -99,6 +135,36 @@ mod tests {
         }
     }
 
+    // Both cores attach things to an address, and it used to pass through unhidden.
+    #[test]
+    fn hides_addresses_with_something_attached() {
+        for line in [
+            "read tcp 198.51.100.7:50000->203.0.113.9:443: i/o timeout",
+            "dialing TCP to tcp:203.0.113.9:443",
+            "default route for udp:203.0.113.9:53",
+            "accepted udp:2001:db8::7:443",
+            "dial [2001:db8::7%eth0]:443",
+            "::ffff:203.0.113.9 +203.0.113.9 ~203.0.113.9 203.0.113.9- node-203.0.113.9",
+        ] {
+            let out = redact(line);
+            for s in ["203.0.113", "198.51.100", "2001:db8"] {
+                assert!(!out.contains(s), "{line} -> {out}");
+            }
+        }
+    }
+
+    #[test]
+    fn hides_the_windows_user() {
+        for (line, want) in [
+            (r"found process path: C:\Users\Kamal\App\a b", r"found process path: C:\Users\[hidden]\App\a b"),
+            (r"open C:\\Users\\Kamal Perera\\x", r"open C:\\Users\\[hidden]\\x"),
+            ("c:/users/ශ්‍රී", "c:/users/[hidden]"),
+            ("3 users connected", "3 users connected"),
+        ] {
+            assert_eq!(redact(line), want);
+        }
+    }
+
     #[test]
     fn keeps_useful_text() {
         for line in [
@@ -106,6 +172,7 @@ mod tests {
             "outbound/vless[n-1]: timeout after 1.5ms",
             "+0530 2026-12-25 02:11:49 WARN inbound/tun[tun-in]: started at Tunvia",
             "listening on 127.0.0.1:41002",
+            "accepted tcp:127.0.0.1:41002",
         ] {
             assert_eq!(redact(line), line);
         }

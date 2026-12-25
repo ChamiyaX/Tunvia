@@ -51,3 +51,17 @@ HKCU. Run this script from a normal terminal.
 
 The 30 checks of the installed app were repeated in the VM with this exact file, and the links in
 About were clicked. SHA-256: `db56456dfc7cb341cb8805aa818cfe96cc6a58a228086347f7aa315f1730764f`.
+
+### Security check (2026-12-26)
+
+Done by reading the code against SPEC section 7, and with tools:
+
+- `cargo deny check` and `npm audit`: nothing found. GitHub secret scanning: no alerts
+- The helper, its pipe, the app's own code, imports, updates and the installer hooks were read
+- 625,082 randomly damaged inputs to the subscription and link parsers: no crash
+
+Found and fixed: the diagnostics did not hide an address with something attached, such as
+`tcp:203.0.113.9:443`, or the Windows user name in the path of a program. 0.1.0 has this fault.
+
+Not done: attacks on the installed app in the VM (pipe, folder permissions, replaced core, control
+API), and the fixed version has not been built into an installer.
