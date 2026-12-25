@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use tunvia_core::host::{applies, can_apply, effective, pick_override, HostOverride, Trust};
-use tunvia_core::ipc::{ConnectionMode, Options, RouteMode, Stack, DEFAULT_PROXY_PORT};
+use tunvia_core::ipc::{ConnectionMode, Dns, Options, RouteMode, Stack, DEFAULT_PROXY_PORT};
 use tunvia_core::node::{engine, Engine, Node};
+use tunvia_core::rules::Rules;
 use tunvia_core::subscription::{Usage, DEFAULT_UPDATE_HOURS};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -20,6 +21,8 @@ pub struct Settings {
     pub block_ads: bool,
     pub strict_route: bool,
     pub gvisor: bool,
+    pub dns: Dns,
+    pub rules: Rules,
     pub start_with_windows: bool,
     pub connect_on_start: bool,
     pub language: Language,
@@ -50,6 +53,8 @@ impl Default for Settings {
             block_ads: false,
             strict_route: true,
             gvisor: false,
+            dns: Dns::Cloudflare,
+            rules: Rules::default(),
             start_with_windows: false,
             connect_on_start: false,
             language: Language::En,
@@ -67,6 +72,8 @@ impl Settings {
             block_ads: self.block_ads,
             strict_route: self.strict_route,
             stack: if self.gvisor { Stack::Gvisor } else { Stack::Mixed },
+            dns: self.dns,
+            rules: self.rules.clone(),
         }
     }
 }

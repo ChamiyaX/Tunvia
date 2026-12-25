@@ -163,6 +163,7 @@ input,
 
 .power {
   position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   width: 120px;
@@ -172,10 +173,127 @@ input,
   background: transparent;
   color: var(--text);
 }
+/* Connected fills the button from its middle, and disconnecting empties it again. */
+.power::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 .power[data-state='on'] {
   border-color: var(--accent);
-  background: var(--accent);
   color: var(--on-accent);
+}
+.power[data-state='on']::before {
+  transform: scale(1);
+}
+.power[data-state='problem'] {
+  animation: shake 400ms ease-in-out;
+}
+.power:active:not(:disabled) svg {
+  transform: scale(0.92);
+}
+.power svg {
+  transition: transform 150ms;
+}
+.halo {
+  position: relative;
+  flex: none;
+  margin: 16px;
+}
+.ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Connected: rings travel outwards. Not connected: one ring breathes slowly. */
+.halo[data-state='on'] .ring {
+  animation: ripple 3.6s ease-out infinite;
+}
+.halo[data-state='on'] .ring + .ring {
+  animation-delay: 1.8s;
+}
+.halo[data-state='off'] .ring:first-child {
+  border-color: var(--muted);
+  animation: breathe 2.4s ease-in-out infinite alternate;
+}
+.halo[data-state='busy'] .ring:first-child {
+  inset: -8px;
+  border-color: transparent;
+  border-bottom-color: var(--accent);
+  opacity: 0.5;
+  animation: turn 1.6s linear infinite reverse;
+}
+/* The connection mode waits at the side of Home and slides open over it. */
+.mode-tab {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  right: 0;
+  display: flex;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--surface);
+}
+.mode-tab[data-open='true'] {
+  animation: slide 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mode-list {
+  width: 264px;
+  padding: 4px 4px 4px 0;
+}
+@keyframes slide {
+  from {
+    transform: translateX(264px);
+  }
+}
+.appear {
+  animation: appear 300ms ease-out;
+}
+@keyframes ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes breathe {
+  from {
+    transform: scale(1);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1.1);
+    opacity: 0.5;
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+@keyframes appear {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
 }
 .power[data-state='problem'] {
   border-color: var(--danger);
@@ -215,12 +333,18 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  .ring,
+  .appear,
+  .mode-tab,
+  .power {
     transition: none !important;
+    animation: none !important;
   }
   /* The ring still shows that something is happening, without turning. */
   .power[data-state='busy']::after {
-    animation: none;
+    animation: none !important;
     border-color: var(--accent);
     border-style: dashed;
   }

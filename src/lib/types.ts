@@ -33,6 +33,8 @@ export type Server = {
   customHost: boolean;
   notVerified: boolean;
   edited: boolean;
+  /** Protocol, connection type, security. */
+  kind: [string, string, string];
 };
 
 export type Usage = { used: number; total: number | null; expire: number | null };
@@ -48,6 +50,9 @@ export type Group = {
 
 export type Mode = 'proxy' | 'system_proxy' | 'vpn';
 
+export type AppsMode = 'all' | 'only' | 'except';
+export type Rules = { apps_mode: AppsMode; apps: string[]; direct: string[]; blocked: string[] };
+
 export type Settings = {
   mode: Mode;
   proxy_port: number;
@@ -55,6 +60,8 @@ export type Settings = {
   block_ads: boolean;
   strict_route: boolean;
   gvisor: boolean;
+  dns: 'cloudflare' | 'google' | 'quad9' | 'adguard';
+  rules: Rules;
   start_with_windows: boolean;
   connect_on_start: boolean;
   language: 'en' | 'si';
@@ -141,6 +148,8 @@ export type AppEvent =
   | { type: 'traffic'; up: number; down: number; up_total: number; down_total: number }
   | { type: 'active'; id: string; ms: number | null }
   | { type: 'latency'; id: string; ms: number | null }
+  /** Where the connection comes out. The middle of the address is already hidden. */
+  | { type: 'exit'; ip: string; country: string | null }
   | { type: 'link'; request: LinkRequest }
   | { type: 'notice'; key: NoticeKey; count?: number; skipped?: number };
 
@@ -161,6 +170,11 @@ export type Commands = {
   removeGroup(id: string): Promise<void>;
   removeServer(id: string): Promise<void>;
   testLatency(): Promise<void>;
+  testServer(id: string): Promise<void>;
+  /** The file name of a program, such as chrome.exe. */
+  pickApp(): Promise<string | null>;
+  /** The site's name in a pasted address, or null. */
+  cleanSite(text: string): Promise<string | null>;
   serverDetails(id: string): Promise<ServerDetails>;
   editView(id: string): Promise<EditView>;
   saveServer(id: string, draft: Draft): Promise<SaveServerResult>;

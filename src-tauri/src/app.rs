@@ -6,6 +6,7 @@ use crate::sysproxy::SystemProxy;
 use crate::{net, tray};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
@@ -29,6 +30,8 @@ struct ServerView {
     custom_host: bool,
     not_verified: bool,
     edited: bool,
+    /// Protocol, connection type and security, for the card on Home.
+    kind: [&'static str; 3],
 }
 
 #[derive(Serialize, Clone)]
@@ -57,13 +60,39 @@ pub struct View {
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum AppEvent {
-    View { view: Box<View> },
-    State { state: State },
-    Traffic { up: u64, down: u64, up_total: u64, down_total: u64 },
-    Active { id: String, ms: Option<u32> },
-    Latency { id: String, ms: Option<u32> },
-    Link { request: LinkRequest },
-    Notice { key: &'static str, count: usize, skipped: usize },
+    View {
+        view: Box<View>,
+    },
+    State {
+        state: State,
+    },
+    Traffic {
+        up: u64,
+        down: u64,
+        up_total: u64,
+        down_total: u64,
+    },
+    Active {
+        id: String,
+        ms: Option<u32>,
+    },
+    Latency {
+        id: String,
+        ms: Option<u32>,
+    },
+    /// The middle of the address is hidden before it reaches the window.
+    Exit {
+        ip: String,
+        country: Option<String>,
+    },
+    Link {
+        request: LinkRequest,
+    },
+    Notice {
+        key: &'static str,
+        count: usize,
+        skipped: usize,
+    },
 }
 
 #[derive(Serialize, Clone)]
@@ -168,6 +197,7 @@ struct Live {
     /// When the state arrived, to keep the uptime right for a window that opens later.
     at: Instant,
     active: Option<(String, Option<u32>)>,
+    exit: Option<(String, Option<String>)>,
     left_out: usize,
     helper: bool,
     started: bool,
@@ -187,6 +217,47 @@ pub struct App {
     tests: Mutex<HashMap<String, oneshot::Sender<NodeTestResult>>>,
     diagnostics: Mutex<Vec<oneshot::Sender<String>>>,
     link: Mutex<Option<String>>,
+}
+
+/// Names of technologies, which are the same in every language.
+fn labels(n: &Node) -> [&'static str; 3] {
+    let protocol = match n.protocol {
+        Protocol::Vless { .. } => "VLESS",
+        Protocol::Vmess { .. } => "VMess",
+        Protocol::Trojan { .. } => "Trojan",
+        Protocol::Shadowsocks { .. } => "Shadowsocks",
+        Protocol::Hysteria2 { .. } => "Hysteria2",
+        Protocol::Tuic { .. } => "TUIC",
+    };
+    let transport = match n.transport {
+        Transport::Tcp {} if n.protocol.is_quic() => "QUIC",
+        Transport::Tcp {} => "TCP",
+        Transport::Ws { .. } => "WebSocket",
+        Transport::Grpc { .. } => "gRPC",
+        Transport::Http { .. } => "HTTP",
+        Transport::HttpUpgrade { .. } => "HTTPUpgrade",
+        Transport::Xhttp { .. } => "XHTTP",
+    };
+    let security = match &n.tls {
+        None => "—",
+        Some(t) if t.reality.is_some() => "Reality",
+        Some(_) => "TLS",
+    };
+    [protocol, transport, security]
+}
+
+/// `155.*.*.161`: enough to recognise a server, not enough to give it away in a screenshot.
+fn masked(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, _, _, d] = v4.octets();
+            format!("{a}.*.*.{d}")
+        }
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            format!("{:x}:*:{:x}", s[0], s[7])
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -209,6 +280,7 @@ impl App {
             state: State::Off,
             at: Instant::now(),
             active: None,
+            exit: None,
             left_out: 0,
             helper: false,
             started: false,
@@ -274,6 +346,7 @@ impl App {
                 custom_host: resolved.host_override.is_some(),
                 not_verified: resolved.not_verified(),
                 edited: data.originals.contains_key(&n.id),
+                kind: labels(n),
             }
         };
         View {
@@ -302,17 +375,20 @@ impl App {
     }
 
     fn emit_state(&self) {
-        let (state, active) = {
+        let (state, active, exit) = {
             let live = lock(&self.live);
             let state = match live.state {
                 State::On { seconds } => State::On { seconds: seconds + live.at.elapsed().as_secs() },
                 s => s,
             };
-            (state, live.active.clone())
+            (state, live.active.clone(), live.exit.clone())
         };
         self.emit(AppEvent::State { state });
         if let Some((id, ms)) = active {
             self.emit(AppEvent::Active { id, ms });
+        }
+        if let Some((ip, country)) = exit {
+            self.emit(AppEvent::Exit { ip, country });
         }
     }
 
@@ -331,6 +407,7 @@ impl App {
             live.at = Instant::now();
             if !matches!(state, State::On { .. }) {
                 live.active = None;
+                live.exit = None;
             }
         }
         self.emit_state();
@@ -388,10 +465,21 @@ impl App {
                 self.emit(AppEvent::Traffic { up: up_bps, down: down_bps, up_total, down_total });
             }
             Event::Active { node_id, latency_ms } => {
-                lock(&self.live).active = Some((node_id.clone(), latency_ms));
+                {
+                    let mut live = lock(&self.live);
+                    if live.active.as_ref().is_some_and(|(id, _)| *id != node_id) {
+                        live.exit = None;
+                    }
+                    live.active = Some((node_id.clone(), latency_ms));
+                }
                 self.emit(AppEvent::Active { id: node_id, ms: latency_ms });
             }
             Event::Latency { node_id, ms } => self.emit(AppEvent::Latency { id: node_id, ms }),
+            Event::Exit { ip, country } => {
+                let ip = masked(ip);
+                lock(&self.live).exit = Some((ip.clone(), country.clone()));
+                self.emit(AppEvent::Exit { ip, country });
+            }
             Event::NodeTest { node_id, result } => {
                 if let Some(tx) = lock(&self.tests).remove(&node_id) {
                     let _ = tx.send(result);
@@ -487,7 +575,8 @@ impl App {
         }
         nodes.truncate(MAX_SERVERS);
         loop {
-            let request = Request::Connect { nodes: nodes.clone(), selected: selected.clone(), options };
+            let request =
+                Request::Connect { nodes: nodes.clone(), selected: selected.clone(), options: options.clone() };
             if encode(&request).is_ok() || nodes.len() < 2 {
                 return self.send(request);
             }
@@ -545,6 +634,7 @@ impl App {
         if settings.proxy_port < MIN_PROXY_PORT {
             settings.proxy_port = self.data().settings.proxy_port;
         }
+        settings.rules = settings.rules.cleaned();
         let old = self.change(|d| std::mem::replace(&mut d.settings, settings.clone()));
         if old.start_with_windows != settings.start_with_windows {
             use tauri_plugin_autostart::ManagerExt;
@@ -573,6 +663,14 @@ impl App {
                 return self.send(request);
             }
             nodes.truncate(nodes.len() * 3 / 4);
+        }
+    }
+
+    /// Measures one server, for the button on Home.
+    pub fn test_server(&self, id: &str) {
+        let nodes: Vec<Node> = self.data().for_service().into_iter().filter(|n| n.id == id).collect();
+        if !nodes.is_empty() {
+            self.send(Request::TestLatency { nodes });
         }
     }
 
@@ -859,28 +957,7 @@ impl App {
     pub fn server_details(&self, id: &str) -> Option<ServerDetails> {
         let data = self.data();
         let (_, n) = data.node(id)?;
-        let protocol = match n.protocol {
-            Protocol::Vless { .. } => "VLESS",
-            Protocol::Vmess { .. } => "VMess",
-            Protocol::Trojan { .. } => "Trojan",
-            Protocol::Shadowsocks { .. } => "Shadowsocks",
-            Protocol::Hysteria2 { .. } => "Hysteria2",
-            Protocol::Tuic { .. } => "TUIC",
-        };
-        let transport = match n.transport {
-            Transport::Tcp {} if n.protocol.is_quic() => "QUIC",
-            Transport::Tcp {} => "TCP",
-            Transport::Ws { .. } => "WebSocket",
-            Transport::Grpc { .. } => "gRPC",
-            Transport::Http { .. } => "HTTP",
-            Transport::HttpUpgrade { .. } => "HTTPUpgrade",
-            Transport::Xhttp { .. } => "XHTTP",
-        };
-        let security = match &n.tls {
-            None => "—",
-            Some(t) if t.reality.is_some() => "Reality",
-            Some(_) => "TLS",
-        };
+        let [protocol, transport, security] = labels(n);
         let sni = n.tls.as_ref().map(|t| t.sni.clone().unwrap_or_else(|| n.server.clone()));
         Some(ServerDetails {
             id: n.id.clone(),

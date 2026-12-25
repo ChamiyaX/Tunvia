@@ -58,6 +58,7 @@ Some of those issues are old and may be fixed now. They are listed as failure mo
 - Routing: **Everything** or **Smart** (LAN and Sri Lankan sites go direct)
 - **Connection mode**: Proxy, System proxy or VPN (6.9)
 - **Edit** a server or a subscription by hand (6.8)
+- **Choose apps, sites and DNS** (6.10)
 - Live speed and the total of this connection. Nothing about traffic is stored
 - Block ads (off by default)
 - Tray icon, start with Windows, connect on start
@@ -66,7 +67,6 @@ Some of those issues are old and may be fixed now. They are listed as failure mo
 
 ### Version 1.1
 
-- Choose which apps use the VPN (`process_name` rules)
 - Clash YAML subscriptions
 - Kill switch (see 6.5; do not advertise one before it exists)
 - WireGuard (an *endpoint* in sing-box, not an outbound)
@@ -612,7 +612,29 @@ A form with fields, never a raw config. It is built and checked in `tunvia-core:
 - The **app** sets the Windows proxy, because the service runs as SYSTEM and has no user settings.
 - The settings from before are saved (DPAPI) *before* anything changes. They return on disconnect, on any problem, on quit, and when the helper is lost. They are not restored over a proxy that somebody else has set since.
 - A `RunOnce` entry runs `tunvia.exe --restore-proxy` at the next sign-in, for a power cut or shutdown while connected. The uninstaller runs it too. It does nothing while the proxy still answers.
-- Neither proxy mode protects programs that ignore the proxy. The Home screen says who uses the connection.
+- Neither proxy mode protects programs that ignore the proxy. The Home screen says who uses the connection whenever the mode is not VPN.
+
+### 6.10 The user's own rules
+
+Under **Settings → Advanced**. Everything starts empty. Tunvia never offers a ready-made list of sites.
+
+| Setting | Rule | Works in |
+|---|---|---|
+| Apps: only these / all except these | `process_path_regex` on the file name | VPN |
+| Sites that never go through the server | `domain` + `domain_suffix` → `direct`, and their DNS → `dns-local` | All modes |
+| Blocked sites | `domain` + `domain_suffix` → `reject`, for DNS too | All modes |
+| DNS: Cloudflare, Google, Quad9, AdGuard | The address of `dns-remote`, always through the server | All modes |
+
+- An app is a **file name** such as `chrome.exe`, never a path (section 7, rule 1). Upper and lower case do not matter. The pattern says so itself, which `process_name` does not.
+- "Only these" with an empty list means every app. "Only these" also includes `tunvia-service.exe`, so that step 5 of 6.3 checks the tunnel.
+- At most 200 entries in each list. The service checks every entry again and refuses the message if one is wrong.
+- Order: the cores, sniffing, DNS, private addresses, blocked sites, direct sites, apps, Smart.
+- Logs and diagnostics contain only how many entries there are.
+- **DNS lookups of every app go through the server**, also for apps that do not use the VPN, because Windows makes them in one shared service.
+
+### 6.11 Where the connection comes out
+
+After connecting, and when the server changes, the service asks `https://1.1.1.1/cdn-cgi/trace` through the connection for the public address and country. The app hides the middle of the address (`203.*.*.161`) before the window gets it. Neither is saved or logged. Without an answer after three tries, Home shows a globe and no address.
 
 ---
 
@@ -673,7 +695,7 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 
 - The window answers one question: *am I connected?*
 - One primary action on each screen.
-- No protocol names, ports or JSON outside "Server details", "Edit" and the address shown in Proxy mode.
+- No protocol names, ports or JSON outside "Server details", "Edit", "Advanced", the server card on Home, and the address shown in Proxy mode.
 - Colour is never the only signal; each state also has words.
 
 ### Window
@@ -685,8 +707,9 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 ```
 ┌──────────────────────────────────────┐
 │ Tunvia                           ⚙   │
-│                                      │
-│                                      │
+│                                   ┌──┤
+│                                   │⇅ │   connection mode (6.9)
+│                                   └──┤
 │              ╭────────╮              │
 │              │   ⏻    │              │   120 px button
 │              ╰────────╯              │
@@ -699,13 +722,10 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 │ │ 1.2 GB in total│ 84 MB in total  │ │
 │ └────────────────┴─────────────────┘ │
 │ ┌──────────────────────────────────┐ │
-│ │ Singapore 2              48 ms › │ │   opens Servers
-│ │ Chosen automatically             │ │
+│ │ 🏳 Singapore 2              ◔    │ │   opens Servers; ◔ measures
+│ │   203.*.*.161 · VLESS · TCP 48 ms│ │   6.11
 │ └──────────────────────────────────┘ │
-│ ┌───────────┬──────────────┬───────┐ │
-│ │   Proxy   │ System proxy │  VPN  │ │   6.9
-│ └───────────┴──────────────┴───────┘ │
-│        For every program on this PC  │
+│       Only 2 apps use the VPN        │   only if something is left out
 │ ┌────────────────┬─────────────────┐ │
 │ │   Everything   │     Smart       │ │
 │ └────────────────┴─────────────────┘ │
@@ -720,6 +740,12 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 | Starting / Checking | Thin ring turning | Connecting… / Checking the connection… |
 | On | Filled accent | Connected, and the time |
 | Problem | Outline, danger colour | Message and button from 6.4 |
+
+The mode button sits at the right side of the window. A click slides it open over Home with VPN, System proxy and Proxy, one line of explanation each. Choosing one closes it; so do Escape and a click elsewhere.
+
+The flag comes from `country-flag-icons` (MIT), because Windows has no flags in its emoji. A tick on it means connected.
+
+Animation of the button: a ring breathes slowly when off, two arcs turn in opposite directions while connecting, the accent fills the button from the middle when connected and rings then travel outwards, the fill shrinks away on disconnect, and a problem shakes it once.
 
 ### Servers
 
@@ -775,7 +801,7 @@ Open from **⋯ → Custom SNI / host** on a server or on a subscription heading
 | Group | Items |
 |---|---|
 | General | Start with Windows · Connect on start · Language · Theme |
-| Connection | Saved SNI hosts · Local proxy port · Block ads · Smart mode explanation |
+| Connection | Saved SNI hosts · Block ads · Smart mode explanation · **Advanced** (apps, sites, DNS, local proxy port) |
 | Troubleshooting | Compatibility mode (gVisor) · Strict routing · Copy diagnostics · Repair |
 | About | Version · Licences · Source code · Check for updates |
 
@@ -807,7 +833,7 @@ Each text colour has a contrast of at least 5:1 on its background.
 - Type sizes: 20, 15, 13. Weights: 400 and 600. Use tabular numbers for speed and time.
 - Spacing: 4, 8, 12, 16, 24, 40.
 - No gradients, glow, glass cards or shadows. Separate things with space and one thin line.
-- Motion: 150 ms colour and opacity changes, plus the connecting ring. Respect `prefers-reduced-motion`.
+- Motion: 150 ms colour and opacity changes, the button on Home and the mode panel as described there. Token colours only, no glow. With `prefers-reduced-motion` nothing moves.
 - `Nirmala UI` is the Sinhala font on Windows. Sinhala needs line height 1.6, and buttons must grow with their text.
 
 ### Words
@@ -854,6 +880,8 @@ pub struct Options {
     pub block_ads: bool,
     pub strict_route: bool,
     pub stack: Stack,           // Mixed | Gvisor
+    pub dns: Dns,               // Cloudflare | Google | Quad9 | Adguard
+    pub rules: Rules,           // 6.10: apps_mode, apps, direct, blocked
 }
 
 #[serde(tag = "type")]
@@ -862,6 +890,7 @@ pub enum Event {
     Traffic { up_bps: u64, down_bps: u64, up_total: u64, down_total: u64 },  // once per second
     Active { node_id: String, latency_ms: Option<u32> },
     Latency { node_id: String, ms: Option<u32> },
+    Exit { ip: IpAddr, country: Option<String> },   // 6.11
     NodeTest { node_id: String, result: NodeTestResult },
 }
 ```

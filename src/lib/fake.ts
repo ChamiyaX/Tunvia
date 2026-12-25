@@ -17,6 +17,7 @@ const servers: Server[] = Array.from({ length: count }, (_, i) => ({
   customHost: i === 1,
   notVerified: i === 2,
   edited: i === 1,
+  kind: i === 1 ? ['VLESS', 'TCP', 'Reality'] : ['VLESS', 'WebSocket', 'TLS'],
 }));
 
 const none: HostOverride = { sni: null, host: null, address: null, trust: { kind: 'normal' } };
@@ -27,7 +28,11 @@ let view: View = {
   ],
   selected: null,
   settings: {
-    mode: (params.get('mode') as 'proxy' | 'system_proxy' | null) ?? 'vpn', proxy_port: 2080, route: 'everything', block_ads: false, strict_route: true, gvisor: false, start_with_windows: false,
+    mode: (params.get('mode') as 'proxy' | 'system_proxy' | null) ?? 'vpn', proxy_port: 2080, route: 'everything', block_ads: false, strict_route: true, gvisor: false, dns: 'cloudflare',
+    rules: params.has('rules')
+      ? { apps_mode: 'only', apps: ['chrome.exe', 'A program with quite a long name.exe'], direct: ['bank.example.lk'], blocked: ['ads.example.com'] }
+      : { apps_mode: 'all', apps: [], direct: [], blocked: [] },
+    start_with_windows: false,
     connect_on_start: false, language: params.get('lang') === 'si' ? 'si' : 'en',
     theme: (params.get('theme') as 'light' | 'dark' | null) ?? 'system',
   },
@@ -61,6 +66,7 @@ export function showFake(name: string) {
       each({ type: 'traffic', up: 310_000, down: 4_200_000, up_total: 84e6 + seconds * 310_000, down_total: 1.2e9 + seconds * 4_200_000 });
     };
     each({ type: 'active', id: 's1', ms: 48 });
+    if (!params.has('nowhere')) each({ type: 'exit', ip: '203.*.*.161', country: 'SG' });
     tick();
     timer = window.setInterval(tick, 1000);
   }
@@ -101,6 +107,9 @@ export const fakeBackend: Backend = {
   async testLatency() {
     servers.slice(0, 40).forEach((s, i) => each({ type: 'latency', id: s.id, ms: i === 2 ? null : 40 + i * 6 }));
   },
+  async testServer(id) { await wait(600); each({ type: 'latency', id, ms: 52 }); },
+  async pickApp() { return 'firefox.exe'; },
+  async cleanSite(text) { return text.includes('.') ? text.replace(/^https?:\/\//, '').split('/')[0]! : null; },
   async serverDetails(id) {
     return {
       id, name: servers.find((s) => s.id === id)?.name ?? id, protocol: 'VLESS', transport: 'WebSocket', security: 'TLS',

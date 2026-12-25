@@ -26,3 +26,17 @@ Memory after connecting: app 6 MB, service 4 MB, sing-box 82 MB. CPU while idle:
 Found and fixed: in the VM the dark theme was light text on a white window, because the page left
 its background to Mica and Windows did not draw it. The page now paints its own background. Checked
 from pictures of the real window: dark, light, and System with a dark Windows.
+
+### Own rules, server card and mode button (same day, later build)
+
+Passed in the VM, in the installed app:
+
+- Server card: flag, hidden address, protocol, and the measure button while connected
+- Only `curl.exe`, and all except `curl.exe`: the server's log showed which program arrived
+- A direct site in VPN and System proxy, compared with the same site without the rule; a blocked site in both
+- Cloudflare, Google, Quad9 and AdGuard: lookups work after choosing each one
+- The mode button on Home: System proxy, Proxy, VPN, connected again each time
+- Diagnostics and service logs contained no site names
+
+Not tried: the file window behind "Add an app…", and the flag with a server in another country in the
+final build.

@@ -89,3 +89,13 @@ Use a VM with a snapshot, once with Windows 10 22H2 and once with Windows 11, si
 | UI process memory, without WebView2 | under 60 MB | | |
 | CPU while idle and connected | under 1% | | |
 | Memory growth over 24 hours | none | | |
+
+## Own rules and the server card
+
+- [ ] Card: the right flag, a hidden address, protocol; the measure button gives a time
+- [ ] Only these apps: a chosen browser uses the server, another one does not
+- [ ] All except these: the other way round
+- [ ] A direct site and a blocked site, in VPN and in System proxy mode
+- [ ] Each DNS choice opens sites
+- [ ] Diagnostics contain no site names
+- [ ] Animations: off, connecting, connected, disconnect, problem; none with "Animation effects" off in Windows

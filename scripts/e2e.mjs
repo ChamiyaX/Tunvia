@@ -128,9 +128,15 @@ try {
   // The two modes without a TUN. This build sets a made-up connection, never the PC's proxy.
   const proxyPort = await freePort();
   await page.locator('header button').click();
+  await page.getByText('Apps, sites, DNS, proxy port').click();
   await page.locator('input[inputmode=numeric]').fill(String(proxyPort));
   await page.locator('input[inputmode=numeric]').press('Enter');
+  await page.keyboard.press('Escape');
   await home();
+  const choose = async (at) => {
+    await page.locator('.mode-tab > button').click();
+    await page.locator('.mode-list button').nth(at).click();
+  };
   const through = () => {
     try {
       return execFileSync('curl.exe', ['-s', '-o', 'NUL', '-w', '%{http_code}', '--max-time', '15', '-x', `http://127.0.0.1:${proxyPort}`, 'https://www.gstatic.com/generate_204']).toString();
@@ -139,7 +145,7 @@ try {
   const windowsProxy = () => execFileSync('powershell', ['-NoProfile', '-Command',
     "$v = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\Connections').'Tunvia development'; if ($v) { \"$($v[8]) \" + [Text.Encoding]::ASCII.GetString($v) }"]).toString();
   const ours = (text) => (Number(text.split(' ')[0]) & 2) !== 0 && text.includes(`127.0.0.1:${proxyPort}`);
-  await page.getByRole('radio', { name: 'Proxy', exact: true }).click();
+  await choose(2);
   await page.locator('.power').click();
   check('Proxy mode connects', await isState('on'));
   check('Proxy mode shows its address', await has(`127.0.0.1:${proxyPort}`));
@@ -147,7 +153,8 @@ try {
   check('Proxy mode leaves Windows alone', !ours(windowsProxy()));
   check('the traffic is counted', await page.getByText(/^(?!0 B)\d.* in total$/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
   await page.screenshot({ path: path.join(root, 'screenshots/real-proxy.png') });
-  await page.getByRole('radio', { name: 'System proxy' }).click();
+  check('the card shows the hidden address and the protocol', await has(/\d+\.\*\.\*\.\d+ · Shadowsocks · TCP/));
+  await choose(1);
   await isState('busy', 5000);
   check('System proxy mode reconnects', await isState('on'));
   check('System proxy mode sets the Windows proxy', ours(windowsProxy()));

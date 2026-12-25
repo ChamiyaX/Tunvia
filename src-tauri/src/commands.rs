@@ -12,6 +12,7 @@ use tauri_plugin_dialog::DialogExt;
 use tunvia_core::edit::Draft;
 use tunvia_core::host::HostOverride;
 use tunvia_core::ipc::NodeTestResult;
+use tunvia_core::rules::app_ok;
 
 type Result<T> = std::result::Result<T, ()>;
 
@@ -43,6 +44,23 @@ pub fn select(app: State<App>, id: Option<String>) {
 #[tauri::command]
 pub fn set_settings(app: State<App>, settings: Settings) {
     app.set_settings(settings);
+}
+
+#[tauri::command]
+pub fn test_server(app: State<App>, id: String) {
+    app.test_server(&id);
+}
+
+/// The window gets the name of the program, not the folder it is in.
+#[tauri::command]
+pub async fn pick_app(handle: AppHandle) -> Option<String> {
+    let path = pick(&handle, "Apps", &["exe"]).await?;
+    path.file_name()?.to_str().filter(|n| app_ok(n)).map(str::to_owned)
+}
+
+#[tauri::command]
+pub fn clean_site(text: String) -> Option<String> {
+    tunvia_core::rules::clean_site(&text)
 }
 
 #[tauri::command]

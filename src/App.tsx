@@ -5,6 +5,7 @@ import { run } from './lib/add';
 import { backend, canFake } from './lib/backend';
 import { useT } from './lib/i18n';
 import { useStore } from './lib/store';
+import { Advanced } from './screens/Advanced';
 import { CustomHost } from './screens/CustomHost';
 import { EditServer } from './screens/EditServer';
 import { Home } from './screens/Home';
@@ -88,7 +89,7 @@ export function App() {
   }, [apply]);
   useEffect(() => {
     const back = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && screen.name !== 'home') go({ name: screen.name === 'host' || screen.name === 'edit' ? 'servers' : 'home' });
+      if (e.key === 'Escape' && screen.name !== 'home') go({ name: screen.name === 'host' || screen.name === 'edit' ? 'servers' : screen.name === 'advanced' ? 'settings' : 'home' });
     };
     window.addEventListener('keydown', back);
     return () => window.removeEventListener('keydown', back);
@@ -99,6 +100,7 @@ export function App() {
       {screen.name === 'home' && <Home />}
       {screen.name === 'servers' && <Servers />}
       {screen.name === 'settings' && <Settings />}
+      {screen.name === 'advanced' && <Advanced />}
       {screen.name === 'host' && <CustomHost target={screen.target} title={screen.title} />}
       {screen.name === 'edit' && <EditServer server={screen.server} />}
       <Announcer />

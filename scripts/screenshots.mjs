@@ -66,6 +66,25 @@ for (const lang of ['en', 'si']) for (const theme of ['light', 'dark'])
       await open(`state=on&mode=${mode}`);
       await shot(page, `${at}-home-${mode}`);
     }
+    for (const mode of ['vpn', 'proxy']) {
+      await open(`state=on&mode=${mode}`);
+      await page.locator('.mode-tab > button').click();
+      await shot(page, `${at}-home-mode-open-${mode}`);
+    }
+    await open('state=on&rules=1');
+    await shot(page, `${at}-home-rules`);
+    await open('state=on&nowhere=1');
+    await shot(page, `${at}-home-no-country`);
+    for (const [name, query] of [['', 'mode=system_proxy'], ['-rules', 'rules=1']]) {
+      await open(`state=off&${query}`);
+      await page.locator('header button').click();
+      await page.locator('section').nth(1).locator('.btn').last().click();
+      await shot(page, `${at}-advanced${name}`);
+      await page.locator('form input').first().fill('nonsense');
+      await page.locator('form .btn').first().click();
+      await page.locator('main > div').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await shot(page, `${at}-advanced${name}-end`);
+    }
     for (const kind of ['', '&reality=1']) {
       await open(`state=on${kind}`);
       await page.locator('section').last().locator('button').first().click();
@@ -118,7 +137,7 @@ for (const lang of ['en', 'si']) for (const theme of ['light', 'dark'])
   await page.goto('http://127.0.0.1:1421/?state=off&servers=1000');
   await page.waitForSelector('.power');
   const press = async (...keys) => { for (const k of keys) { await page.keyboard.press(k); await page.waitForTimeout(60); } };
-  await press('Tab', 'Tab', 'Tab', 'Enter');
+  await press('Tab', 'Tab', 'Tab', 'Tab', 'Enter');
   await page.waitForSelector('[data-row="0"]');
   if (await page.locator('[role=radio]').count() > 60) problems.push('the long list is not virtual');
   await press('Tab', 'Tab', 'Tab', 'ArrowDown', 'ArrowDown', 'Enter');

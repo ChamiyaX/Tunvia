@@ -13,12 +13,17 @@ const PATHS = {
   settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z',
   down: 'M12 5v14M6 13l6 6 6-6',
   up: 'M12 19V5M6 11l6-6 6 6',
+  route: 'M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3',
+  close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  gauge: 'M5.5 18a8.5 8.5 0 1 1 13 0M12 14l4-5',
+  globe: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17',
 };
 
 export function Icon({ name, size = 20 }: { name: keyof typeof PATHS; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"
-      strokeWidth={name === 'more' ? 3 : size > 30 ? 1.5 : 1.8} strokeLinecap="round" strokeLinejoin="round">
+      strokeWidth={name === 'more' || name === 'check' ? 3 : size > 30 ? 1.5 : 1.8} strokeLinecap="round" strokeLinejoin="round">
       <path d={PATHS[name]} />
     </svg>
   );

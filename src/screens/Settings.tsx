@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useId, useState, type ReactNode } from 'react';
-import { Confirm, Dialog, Header, Menu, Switch } from '../components/ui';
+import { Confirm, Dialog, Header, Icon, Menu, Switch } from '../components/ui';
 import { run } from '../lib/add';
 import { backend } from '../lib/backend';
 import { useT } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import type { HostProfile, Settings as Values } from '../lib/types';
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="border-b border-line px-4 py-3 last:border-0">
       <h2 className="mb-1 text-sm font-semibold text-muted">{title}</h2>
@@ -16,7 +16,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Choice<T extends string>({ label, value, options, onChange }: {
+export function Choice<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: [T, string][]; onChange: (v: T) => void;
 }) {
   const id = useId();
@@ -26,26 +26,6 @@ function Choice<T extends string>({ label, value, options, onChange }: {
       <select id={id} className="field w-auto!" value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select>
-    </div>
-  );
-}
-
-/** Saved when the field is left or Enter is pressed, so typing never reconnects. */
-function Port({ value, onSave }: { value: number; onSave: (port: number) => void }) {
-  const t = useT();
-  const id = useId();
-  const [text, setText] = useState(String(value));
-  const port = Number(text);
-  const ok = /^\d+$/.test(text) && port >= 1024 && port <= 65535;
-  const save = () => { if (ok && port !== value) onSave(port); };
-  return (
-    <div className="py-1">
-      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1">
-        <label htmlFor={id} className="flex-1">{t('settings.port')}</label>
-        <input id={id} className="field num w-24!" inputMode="numeric" maxLength={5} value={text} aria-invalid={!ok} aria-describedby={`${id}h`}
-          onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
-      </div>
-      <p id={`${id}h`} role={ok ? undefined : 'alert'} className={`text-sm ${ok ? 'text-muted' : 'text-danger'}`}>{t(ok ? 'settings.portText' : 'settings.badPort')}</p>
     </div>
   );
 }
@@ -99,10 +79,16 @@ export function Settings() {
               ]} />
             </div>
           ))}
-          <Port value={s.proxy_port} onSave={(proxy_port) => set({ proxy_port })} />
           <Switch label={t('settings.blockAds')} on={s.block_ads} onChange={(v) => set({ block_ads: v })} />
           <h3 className="pt-1">{t('settings.smartTitle')}</h3>
           <p className="text-sm text-muted">{t('settings.smartText')}</p>
+          <button className="btn mt-3 mb-1 w-full justify-between! gap-3 text-left!" onClick={() => go({ name: 'advanced' })}>
+            <span className="min-w-0 flex-1">
+              <span className="block">{t('advanced.title')}</span>
+              <span className="block text-sm text-muted">{t('advanced.about')}</span>
+            </span>
+            <Icon name="next" size={16} />
+          </button>
         </Section>
         <Section title={t('settings.troubleshooting')}>
           <Switch label={t('settings.gvisor')} help={t('settings.gvisorText')} on={s.gvisor} onChange={(v) => set({ gvisor: v })} />

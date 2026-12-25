@@ -14,7 +14,6 @@
     "cancel": "Cancel connecting",
     "auto": "Automatic",
     "chosenAuto": "Chosen automatically",
-    "chosenByYou": "Chosen by you",
     "fastest": "Uses the fastest server",
     "routing": "What goes through the VPN",
     "download": "Download",
@@ -23,7 +22,8 @@
     "used": "{{used}} used",
     "days": "{{days}} days",
     "leftOut": "{{count}} XHTTP servers were left out. A connection can use 50.",
-    "total": "{{total}} in total"
+    "total": "{{total}} in total",
+    "measure": "Measure {{name}}"
   },
   "route": {
     "everything": "Everything",
@@ -264,5 +264,36 @@
   },
   "tray": {
     "quit": "Quit"
+  },
+  "advanced": {
+    "title": "Advanced",
+    "about": "Apps, sites, DNS, proxy port",
+    "apps": "Apps",
+    "appsMode": "Use the VPN for",
+    "all": "All apps",
+    "only": "Only chosen apps",
+    "except": "All except chosen",
+    "help_only": "Every other app uses your normal internet.",
+    "help_except": "These apps use your normal internet.",
+    "noApps": "Add an app first. Until then, every app uses the VPN.",
+    "addApp": "Add an app…",
+    "appsVpnOnly": "Choosing apps works in VPN mode.",
+    "note_only_one": "Only {{count}} app uses the VPN",
+    "note_only_other": "Only {{count}} apps use the VPN",
+    "note_except_one": "{{count}} app does not use the VPN",
+    "note_except_other": "{{count}} apps do not use the VPN",
+    "sites": "Sites",
+    "direct": "Never through the server",
+    "directText": "These sites see your real address, and your internet provider can see that you visit them.",
+    "blocked": "Blocked",
+    "blockedText": "These sites never open while you are connected.",
+    "add": "Add",
+    "remove": "Remove {{name}}",
+    "badSite": "Enter a site such as example.com.",
+    "dns": "DNS",
+    "dnsWho": "Name lookups by",
+    "dnsText": "Lookups go through the server, so your internet provider does not see them.",
+    "dnsAdguard": "Lookups go through the server. AdGuard also refuses many ads and trackers.",
+    "localProxy": "Local proxy"
   }
 }
