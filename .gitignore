@@ -1,0 +1,14 @@
+/target/
+/node_modules/
+/dist/
+/src-tauri/binaries/
+/src-tauri/gen/
+/.cache/
+/windows-vpn-client-spec.md
+*.pfx
+*.p12
+*.key
+*.pem
+.env*
+/screenshots/
+*.log
