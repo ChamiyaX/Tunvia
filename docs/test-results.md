@@ -40,3 +40,9 @@ Passed in the VM, in the installed app:
 
 Not tried: the file window behind "Add an app…", and the flag with a server in another country in the
 final build.
+
+### `scripts/e2e.mjs` on a developer PC (Windows 11 Pro 10.0.26300, same day)
+
+36 of 36 passed from a normal terminal. Started from inside a packaged (MSIX) app, the two checks
+that read the Windows proxy from the registry fail: such an app gives its programs a private copy of
+HKCU. Run this script from a normal terminal.
