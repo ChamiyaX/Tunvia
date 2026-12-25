@@ -63,5 +63,11 @@ Done by reading the code against SPEC section 7, and with tools:
 Found and fixed: the diagnostics did not hide an address with something attached, such as
 `tcp:203.0.113.9:443`, or the Windows user name in the path of a program. 0.1.0 has this fault.
 
-Not done: attacks on the installed app in the VM (pipe, folder permissions, replaced core, control
-API), and the fixed version has not been built into an installer.
+Not done: attacks on the installed app in the VM (pipe, folder permissions, replaced core, control API).
+
+### Installer 0.1.1
+
+Installed over 0.1.0 in the VM with this exact file. SHA-256: `4f9f0561eeb4eb6b068c7f65f5fc65dd435b0d6ee1e9317e5d9e0c3928885a71`.
+30 of 32 checks passed at first. In "all except curl.exe", one PowerShell request reached the server but
+timed out; ten more requests all passed. The other check found no program from a user's folder in
+the log, so it proved nothing; repeated with such a program, the user name and all addresses were hidden.

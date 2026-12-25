@@ -38,7 +38,7 @@ let view: View = {
   },
   profiles: [{ id: 'p1', name: 'Work network', value: { ...none, sni: 'custom.example.net' } }],
   leftOut: 0,
-  version: '0.1.0',
+  version: '0.1.1',
 };
 const allGroups = view.groups;
 let each: (e: AppEvent) => void = () => {};

@@ -18,9 +18,9 @@ Get the installer from [Releases](https://github.com/ChamiyaX/Tunvia/releases). 
 code signing certificate yet**, so Windows shows "Unknown publisher". Check that the file is ours:
 
 ```powershell
-Get-FileHash .\Tunvia_0.1.0_x64-setup.exe
+Get-FileHash .\Tunvia_0.1.1_x64-setup.exe
 gpg --import tunvia-signing-key.asc
-gpg --verify Tunvia_0.1.0_x64-setup.exe.asc Tunvia_0.1.0_x64-setup.exe
+gpg --verify Tunvia_0.1.1_x64-setup.exe.asc Tunvia_0.1.1_x64-setup.exe
 ```
 
 The first line must match `SHA256SUMS.txt`. The key's fingerprint is
