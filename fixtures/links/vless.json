@@ -1,0 +1,7 @@
+{
+  "normal": "vless://bf000d23-0752-40b4-affe-68f7707a9661@server.example.com:443?type=ws&security=tls&sni=server.example.com&fp=chrome&path=%2Fws%3Fed%3D2048&host=cdn.example.com&encryption=none#Singapore%201",
+  "minimal": "vless://bf000d23-0752-40b4-affe-68f7707a9661@server.example.com:443",
+  "ipv6": "vless://bf000d23-0752-40b4-affe-68f7707a9661@[2001:db8::10]:8443?security=tls&type=grpc&serviceName=svc&sni=v6.example.com#v6",
+  "unicode": "vless://bf000d23-0752-40b4-affe-68f7707a9661@server.example.com:443?security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=6ba85179e30d4fc2&sni=www.example.org&fp=firefox&flow=xtls-rprx-vision&type=tcp#%E0%B7%81%E0%B7%8A%E2%80%8D%E0%B6%BB%E0%B7%93%20%E0%B6%BD%E0%B6%82%E0%B6%9A%E0%B7%8F%20%F0%9F%87%B1%F0%9F%87%B0",
+  "broken": "vless://bf000d23-0752-40b4-affe-68f7707a9661@server.example.com:443?security=reality&type=tcp#no-key"
+}

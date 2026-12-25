@@ -1,0 +1,7 @@
+{
+  "normal": "tuic://bf000d23-0752-40b4-affe-68f7707a9661:secret@tu.example.com:443?congestion_control=bbr&udp_relay_mode=quic&alpn=h3&sni=tu.example.com#Tuic%201",
+  "minimal": "tuic://bf000d23-0752-40b4-affe-68f7707a9661:secret@tu.example.com:443",
+  "ipv6": "tuic://bf000d23-0752-40b4-affe-68f7707a9661:secret@[2001:db8::60]:443?sni=tu.example.com#v6",
+  "unicode": "tuic://bf000d23-0752-40b4-affe-68f7707a9661%3Asecret@tu.example.com:443#%E0%B7%81%E0%B7%8A%E2%80%8D%E0%B6%BB%E0%B7%93%20%E0%B6%BD%E0%B6%82%E0%B6%9A%E0%B7%8F%20%F0%9F%87%B1%F0%9F%87%B0",
+  "broken": "tuic://bf000d23-0752-40b4-affe-68f7707a9661@tu.example.com:443"
+}

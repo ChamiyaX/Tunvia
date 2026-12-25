@@ -1,0 +1,7 @@
+{
+  "normal": "trojan://p%40ss%2Fword@tr.example.com:443?sni=tr.example.com&type=ws&path=%2Ft&host=tr.example.com#Trojan%201",
+  "minimal": "trojan://password@tr.example.com:443",
+  "ipv6": "trojan://password@[2001:db8::30]:443?sni=tr.example.com#v6",
+  "unicode": "trojan://password@tr.example.com:443?allowInsecure=1#%E0%B7%81%E0%B7%8A%E2%80%8D%E0%B6%BB%E0%B7%93%20%E0%B6%BD%E0%B6%82%E0%B6%9A%E0%B7%8F%20%F0%9F%87%B1%F0%9F%87%B0",
+  "broken": "trojan://tr.example.com:443"
+}

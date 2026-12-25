@@ -1,0 +1,87 @@
+{
+  "log": {
+    "output": "C:\\Windows\\evil.log"
+  },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "listen": "0.0.0.0",
+      "listen_port": 1
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "type": "direct",
+      "tag": "direct"
+    },
+    {
+      "type": "vless",
+      "tag": "a",
+      "server": "a.example.com",
+      "server_port": 443,
+      "uuid": "bf000d23-0752-40b4-affe-68f7707a9661",
+      "future_field": 1,
+      "tls": {
+        "enabled": true,
+        "server_name": "a.example.com",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/ws",
+        "headers": {
+          "Host": "a.example.com"
+        }
+      }
+    },
+    {
+      "type": "hysteria2",
+      "tag": "b",
+      "server": "b.example.com",
+      "server_ports": [
+        "5000:6000"
+      ],
+      "password": "secret",
+      "tls": {
+        "enabled": true,
+        "server_name": "b.example.com"
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "c",
+      "server": "c.example.com",
+      "server_port": 8388,
+      "method": "aes-128-gcm",
+      "password": "secret"
+    },
+    {
+      "type": "ssh",
+      "tag": "d",
+      "server": "d.example.com",
+      "private_key_path": "C:\\key"
+    },
+    {
+      "type": "vless",
+      "tag": "e",
+      "server": "e.example.com",
+      "server_port": 443,
+      "uuid": "bf000d23-0752-40b4-affe-68f7707a9661",
+      "tls": {
+        "enabled": true,
+        "certificate_path": "C:\\cert"
+      }
+    }
+  ]
+}

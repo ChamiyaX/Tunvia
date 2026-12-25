@@ -1,0 +1,9 @@
+{
+  "normal": "vless://bf000d23-0752-40b4-affe-68f7707a9661@xhttp.example.com:443?type=xhttp&security=tls&sni=xhttp.example.com&host=xhttp.example.com&path=%2Fx&mode=auto&fp=chrome&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%2C%22noGRPCHeader%22%3Afalse%2C%22noSSEHeader%22%3Atrue%2C%22scMaxEachPostBytes%22%3A1000000%2C%22scMinPostsIntervalMs%22%3A%2230%22%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%2C%22maxConnections%22%3A0%2C%22cMaxReuseTimes%22%3A%2264-128%22%2C%22hMaxRequestTimes%22%3A%22600-900%22%2C%22hMaxReusableSecs%22%3A%221800-3000%22%2C%22hKeepAlivePeriod%22%3A0%7D%7D#XHTTP%201",
+  "minimal": "vless://bf000d23-0752-40b4-affe-68f7707a9661@xhttp.example.com:443?type=splithttp&security=tls",
+  "ipv6": "trojan://password@[2001:db8::70]:443?type=xhttp&sni=xhttp.example.com&path=x#v6",
+  "unicode": "vless://bf000d23-0752-40b4-affe-68f7707a9661@xhttp.example.com:443?type=xhttp&security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=01&sni=www.example.org&mode=stream-one#%E0%B7%81%E0%B7%8A%E2%80%8D%E0%B6%BB%E0%B7%93%20%E0%B6%BD%E0%B6%82%E0%B6%9A%E0%B7%8F%20%F0%9F%87%B1%F0%9F%87%B0",
+  "broken": "vless://bf000d23-0752-40b4-affe-68f7707a9661@xhttp.example.com:443?type=xhttp&security=none",
+  "download_settings": "vless://bf000d23-0752-40b4-affe-68f7707a9661@xhttp.example.com:443?type=xhttp&security=tls&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22other.example.com%22%7D%7D",
+  "unknown_extra": "vless://bf000d23-0752-40b4-affe-68f7707a9661@xhttp.example.com:443?type=xhttp&security=tls&extra=%7B%22headers%22%3A%7B%22X-Test%22%3A%221%22%7D%7D"
+}

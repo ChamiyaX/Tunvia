@@ -1,0 +1,7 @@
+{
+  "normal": "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpwYXNzOndvcmQ=@ss.example.com:8388#SS%201",
+  "minimal": "ss://YWVzLTI1Ni1nY206cGFzc3dvcmRAc3MuZXhhbXBsZS5jb206ODM4OA",
+  "ipv6": "ss://YWVzLTEyOC1nY206cGFzc3dvcmQ=@[2001:db8::40]:8388#v6",
+  "unicode": "ss://2022-blake3-aes-128-gcm:MDEyMzQ1Njc4OWFiY2RlZg%3D%3D@ss.example.com:8388#%E0%B7%81%E0%B7%8A%E2%80%8D%E0%B6%BB%E0%B7%93%20%E0%B6%BD%E0%B6%82%E0%B6%9A%E0%B7%8F%20%F0%9F%87%B1%F0%9F%87%B0",
+  "broken": "ss://bm8tc3VjaC1jaXBoZXI6cGFzc3dvcmQ=@ss.example.com:8388"
+}

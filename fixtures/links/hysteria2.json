@@ -1,0 +1,7 @@
+{
+  "normal": "hysteria2://secret@hy.example.com:443,5000-6000?sni=hy.example.com&obfs=salamander&obfs-password=hidden#Hy%201",
+  "minimal": "hy2://secret@hy.example.com",
+  "ipv6": "hy2://secret@[2001:db8::50]:443?sni=hy.example.com#v6",
+  "unicode": "hysteria2://user:secret@hy.example.com:443/?insecure=1#%E0%B7%81%E0%B7%8A%E2%80%8D%E0%B6%BB%E0%B7%93%20%E0%B6%BD%E0%B6%82%E0%B6%9A%E0%B7%8F%20%F0%9F%87%B1%F0%9F%87%B0",
+  "broken": "hysteria2://secret@hy.example.com:70000"
+}
