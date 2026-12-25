@@ -2,6 +2,7 @@
 //! The app's state. Commands, the tray and the pipe all go through here.
 use crate::import::{self, Source};
 use crate::store::{group_id, needs_pin, Data, Group, HostProfile, Settings, Store, MANUAL};
+use crate::sysproxy::SystemProxy;
 use crate::{net, tray};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -9,9 +10,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, oneshot};
+use tunvia_core::edit::{shows, Draft, DraftField, Shows};
 use tunvia_core::host::{applies, can_apply, Applies, Field, HostError, HostOverride, Trust};
-use tunvia_core::ipc::{encode, Event, NodeTestResult, Request, State};
-use tunvia_core::node::{engine, Engine, Node, Protocol, Transport};
+use tunvia_core::ipc::{encode, ConnectionMode, Event, NodeTestResult, Request, State, MIN_PROXY_PORT};
+use tunvia_core::node::{
+    clean_name, engine, Engine, Node, Protocol, Transport, FINGERPRINTS, SS_METHODS, VMESS_SECURITY,
+};
 use tunvia_core::problem::ProblemKind;
 use tunvia_core::subscription::{Usage, MAX_SERVERS};
 
@@ -24,6 +28,7 @@ struct ServerView {
     name: String,
     custom_host: bool,
     not_verified: bool,
+    edited: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -54,7 +59,7 @@ pub struct View {
 enum AppEvent {
     View { view: Box<View> },
     State { state: State },
-    Traffic { up: u64, down: u64 },
+    Traffic { up: u64, down: u64, up_total: u64, down_total: u64 },
     Active { id: String, ms: Option<u32> },
     Latency { id: String, ms: Option<u32> },
     Link { request: LinkRequest },
@@ -122,6 +127,35 @@ pub enum SaveHostResult {
     NeedsTrust,
 }
 
+/// What the edit screen needs. `draft` never holds an ID or a password.
+#[derive(Serialize)]
+pub struct EditView {
+    draft: Draft,
+    shows: Shows,
+    methods: &'static [&'static str],
+    fingerprints: &'static [&'static str],
+    edited: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum SaveServerResult {
+    Saved,
+    Invalid { field: DraftField },
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveGroupResult {
+    Saved,
+    /// An http:// address needs the user's agreement first.
+    Insecure,
+    NotALink,
+    AlreadyAdded,
+    /// The new address gave no servers, so the old one stays.
+    NoServers,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HostTarget {
@@ -139,11 +173,14 @@ struct Live {
     started: bool,
     /// One automatic retry with fresh pins for each connection attempt by the user.
     pins_retried: bool,
+    /// Windows refused the proxy, so the end of this connection is shown as a problem.
+    proxy_refused: bool,
 }
 
 pub struct App {
     handle: AppHandle,
     store: Store,
+    proxy: SystemProxy,
     data: Mutex<Data>,
     live: Mutex<Live>,
     requests: mpsc::UnboundedSender<Request>,
@@ -161,7 +198,13 @@ pub fn now() -> i64 {
 }
 
 impl App {
-    pub fn new(handle: AppHandle, store: Store, data: Data, requests: mpsc::UnboundedSender<Request>) -> Self {
+    pub fn new(
+        handle: AppHandle,
+        store: Store,
+        proxy: SystemProxy,
+        data: Data,
+        requests: mpsc::UnboundedSender<Request>,
+    ) -> Self {
         let live = Live {
             state: State::Off,
             at: Instant::now(),
@@ -170,10 +213,12 @@ impl App {
             helper: false,
             started: false,
             pins_retried: false,
+            proxy_refused: false,
         };
         Self {
             handle,
             store,
+            proxy,
             data: Mutex::new(data),
             live: Mutex::new(live),
             requests,
@@ -228,6 +273,7 @@ impl App {
                 name: n.name.clone(),
                 custom_host: resolved.host_override.is_some(),
                 not_verified: resolved.not_verified(),
+                edited: data.originals.contains_key(&n.id),
             }
         };
         View {
@@ -278,6 +324,7 @@ impl App {
     }
 
     fn set_state(&self, state: State) {
+        let state = self.follow_with_proxy(state);
         {
             let mut live = lock(&self.live);
             live.state = state;
@@ -288,6 +335,38 @@ impl App {
         }
         self.emit_state();
         tray::refresh(&self.handle);
+    }
+
+    /// The Windows proxy is ours exactly while a "System proxy" connection is up.
+    fn follow_with_proxy(&self, state: State) -> State {
+        let port = {
+            let s = &self.data().settings;
+            (s.mode == ConnectionMode::SystemProxy).then_some(s.proxy_port)
+        };
+        match (state, port) {
+            (State::On { .. }, Some(port)) => {
+                if self.proxy.set(port).is_ok() {
+                    return state;
+                }
+                lock(&self.live).proxy_refused = true;
+                self.send(Request::Disconnect {});
+                State::Stopping
+            }
+            _ => {
+                self.proxy.restore();
+                let refused = state == State::Off && std::mem::take(&mut lock(&self.live).proxy_refused);
+                if refused {
+                    State::Problem { kind: ProblemKind::TunnelNotCarryingTraffic }
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
+    /// The last step before the app closes.
+    pub fn restore_proxy(&self) {
+        self.proxy.restore();
     }
 
     // ------------------------------------------------------------ helper
@@ -305,7 +384,9 @@ impl App {
         match event {
             Event::Hello { .. } => {}
             Event::State { state, .. } => self.helper_state(state),
-            Event::Traffic { up_bps, down_bps } => self.emit(AppEvent::Traffic { up: up_bps, down: down_bps }),
+            Event::Traffic { up_bps, down_bps, up_total, down_total } => {
+                self.emit(AppEvent::Traffic { up: up_bps, down: down_bps, up_total, down_total });
+            }
             Event::Active { node_id, latency_ms } => {
                 lock(&self.live).active = Some((node_id.clone(), latency_ms));
                 self.emit(AppEvent::Active { id: node_id, ms: latency_ms });
@@ -421,6 +502,7 @@ impl App {
         {
             let mut live = lock(&self.live);
             live.pins_retried = false;
+            live.proxy_refused = false;
             live.left_out = 0;
         }
         self.send_connect();
@@ -459,7 +541,10 @@ impl App {
         }
     }
 
-    pub fn set_settings(&self, settings: Settings) {
+    pub fn set_settings(&self, mut settings: Settings) {
+        if settings.proxy_port < MIN_PROXY_PORT {
+            settings.proxy_port = self.data().settings.proxy_port;
+        }
         let old = self.change(|d| std::mem::replace(&mut d.settings, settings.clone()));
         if old.start_with_windows != settings.start_with_windows {
             use tauri_plugin_autostart::ManagerExt;
@@ -540,13 +625,19 @@ impl App {
         }
         self.change(|d| {
             let id = group_id(&url);
-            let name = sub.title.or_else(|| import::host_of(&url)).unwrap_or_default();
-            let host = d.groups.iter().find(|g| g.id == id).and_then(|g| g.host.clone());
+            let old = d.groups.iter().find(|g| g.id == id);
+            let host = old.and_then(|g| g.host.clone());
+            let own_name = old.filter(|g| g.renamed).map(|g| g.name.clone());
+            let renamed = own_name.is_some();
+            let name = own_name.or(sub.title).or_else(|| import::host_of(&url)).unwrap_or_default();
+            let mut nodes = sub.parsed.nodes;
+            d.keep_edits(&mut nodes);
             let group = Group {
                 id: id.clone(),
                 name,
                 url: Some(url),
-                nodes: sub.parsed.nodes,
+                renamed,
+                nodes,
                 usage: sub.usage,
                 updated_at: now(),
                 update_hours: sub.update_hours,
@@ -572,6 +663,10 @@ impl App {
         for (id, url) in list {
             let fetched = net::fetch(&url).await.ok().filter(|s| !s.parsed.nodes.is_empty());
             let new_pins = self.change(|d| {
+                let mut fetched = fetched;
+                if let Some(sub) = &mut fetched {
+                    d.keep_edits(&mut sub.parsed.nodes);
+                }
                 let Some(g) = d.groups.iter_mut().find(|g| g.id == id) else { return vec![] };
                 g.update_failed = fetched.is_none();
                 // Without usable servers the old list stays.
@@ -580,7 +675,7 @@ impl App {
                 g.usage = sub.usage;
                 g.updated_at = now();
                 g.update_hours = sub.update_hours;
-                if let Some(title) = sub.title {
+                if let Some(title) = sub.title.filter(|_| !g.renamed) {
                     g.name = title;
                 }
                 let missing = match &g.host {
@@ -658,6 +753,105 @@ impl App {
         let key = if r.added > 0 { "imported" } else { "nothingFound" };
         let key = if r.added > 0 && r.skipped > 0 { "importedSome" } else { key };
         self.emit(AppEvent::Notice { key, count: r.added, skipped: r.skipped });
+    }
+
+    // ------------------------------------------------------------ editing by hand (SPEC 6.8)
+
+    pub fn edit_view(&self, id: &str) -> Option<EditView> {
+        let data = self.data();
+        let (_, n) = data.node(id)?;
+        Some(EditView {
+            draft: Draft::of(n),
+            shows: shows(n),
+            methods: match n.protocol {
+                Protocol::Shadowsocks { .. } => SS_METHODS,
+                Protocol::Vmess { .. } => VMESS_SECURITY,
+                _ => &[],
+            },
+            fingerprints: FINGERPRINTS,
+            edited: data.originals.contains_key(id),
+        })
+    }
+
+    pub async fn save_server(&self, id: &str, draft: Draft) -> SaveServerResult {
+        let Some(old) = self.data().node(id).map(|(_, n)| n.clone()) else { return SaveServerResult::Saved };
+        match draft.apply(&old) {
+            Err(field) => return SaveServerResult::Invalid { field },
+            Ok(new) if new == old => {}
+            Ok(new) => self.replace_server(new).await,
+        }
+        SaveServerResult::Saved
+    }
+
+    /// Back to what the link or the subscription says.
+    pub async fn undo_edit(&self, id: &str) {
+        let original = self.data().originals.get(id).cloned();
+        if let Some(original) = original {
+            self.replace_server(original).await;
+        }
+    }
+
+    async fn replace_server(&self, new: Node) {
+        let id = new.id.clone();
+        let used = self.data().selected.as_ref().is_none_or(|s| *s == id);
+        let wants_pin = self.change(|d| {
+            d.save_edit(new);
+            let (g, n) = d.node(&id)?;
+            let value = d.overrides.get(&id).filter(|o| !o.is_empty()).or(g.host.as_ref())?;
+            (can_apply(n, value) && needs_pin(n, value)).then(|| n.clone())
+        });
+        if let Some(node) = wants_pin {
+            if let Some(pin) = net::capture_pin(&node).await {
+                self.change(|d| d.pins.insert(id, pin));
+            }
+        }
+        if used {
+            self.reconnect_if_running();
+        }
+    }
+
+    /// Renames a subscription, and moves it to a new address when `link` is not empty.
+    pub async fn save_group(&self, id: &str, name: &str, link: &str, allow_http: bool) -> SaveGroupResult {
+        let link = link.trim();
+        if !link.is_empty() {
+            let Source::Url { url, secure } = import::read_text(link) else { return SaveGroupResult::NotALink };
+            if !secure && !allow_http {
+                return SaveGroupResult::Insecure;
+            }
+            let new_id = group_id(&url);
+            if new_id != id {
+                if self.data().groups.iter().any(|g| g.id == new_id) {
+                    return SaveGroupResult::AlreadyAdded;
+                }
+                let found = net::fetch(&url).await.ok().filter(|s| !s.parsed.nodes.is_empty());
+                let Some(sub) = found else { return SaveGroupResult::NoServers };
+                self.remove(|d| {
+                    let mut nodes = sub.parsed.nodes;
+                    d.keep_edits(&mut nodes);
+                    let Some(g) = d.groups.iter_mut().find(|g| g.id == id) else { return };
+                    g.id = new_id.clone();
+                    g.url = Some(url);
+                    g.nodes = nodes;
+                    g.usage = sub.usage;
+                    g.updated_at = now();
+                    g.update_hours = sub.update_hours;
+                    g.update_failed = false;
+                });
+                return self.rename_group(&new_id, name);
+            }
+        }
+        self.rename_group(id, name)
+    }
+
+    fn rename_group(&self, id: &str, name: &str) -> SaveGroupResult {
+        self.change(|d| {
+            if let Some(g) = d.groups.iter_mut().find(|g| g.id == id) {
+                let name = clean_name(name, &g.name);
+                g.renamed |= name != g.name;
+                g.name = name;
+            }
+        });
+        SaveGroupResult::Saved
     }
 
     // ------------------------------------------------------------ custom SNI / host

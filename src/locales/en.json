@@ -22,11 +22,21 @@
     "usageLeft": "{{left}} of {{total}} left",
     "used": "{{used}} used",
     "days": "{{days}} days",
-    "leftOut": "{{count}} XHTTP servers were left out. A connection can use 50."
+    "leftOut": "{{count}} XHTTP servers were left out. A connection can use 50.",
+    "total": "{{total}} in total"
   },
   "route": {
     "everything": "Everything",
     "smart": "Smart"
+  },
+  "mode": {
+    "label": "How to connect",
+    "proxy": "Proxy",
+    "system_proxy": "System proxy",
+    "vpn": "VPN",
+    "proxyHelp": "Set your programs to use this proxy: {{address}}",
+    "systemHelp": "For browsers and programs that follow the Windows proxy",
+    "vpnHelp": "For every program on this PC"
   },
   "problem": {
     "NoInternet": {
@@ -68,6 +78,10 @@
     "CoreCrashed": {
       "text": "The connection keeps stopping.",
       "button": "Copy diagnostics"
+    },
+    "PortInUse": {
+      "text": "Another program is using port {{port}}.",
+      "button": "Open settings"
     }
   },
   "servers": {
@@ -85,7 +99,9 @@
     "details": "Server details",
     "remove": "Remove",
     "removeAsk": "Remove {{name}}?",
-    "manual": "My servers"
+    "manual": "My servers",
+    "edit": "Edit",
+    "edited": "Edited"
   },
   "add": {
     "paste": "Paste link",
@@ -105,6 +121,55 @@
     "security": "Security",
     "address": "Address",
     "port": "Port"
+  },
+  "edit": {
+    "title": "Edit server",
+    "groupTitle": "Edit subscription",
+    "name": "Name",
+    "address": "Address",
+    "port": "Port",
+    "uuid": "ID (UUID)",
+    "password": "Password",
+    "keep": "Leave empty to keep the current one",
+    "method": "Encryption",
+    "network": "Connection type",
+    "path": "Path",
+    "service": "Service name",
+    "host": "Host",
+    "security": "Security",
+    "none": "None",
+    "sni": "SNI",
+    "alpn": "ALPN",
+    "fingerprint": "Browser fingerprint",
+    "automatic": "Automatic",
+    "publicKey": "Reality public key",
+    "shortId": "Reality short ID",
+    "vision": "Vision flow",
+    "link": "New link",
+    "linkText": "Only if your provider gave you a new link",
+    "undo": "Undo my changes",
+    "updates": "Your changes stay when the subscription updates.",
+    "error": {
+      "server": "Enter a name such as example.com, or an IP address.",
+      "port": "Enter a number from 1 to 65535.",
+      "uuid": "This isn't a valid ID.",
+      "password": "This password doesn't fit.",
+      "method": "This encryption doesn't work here.",
+      "network": "This server can't use this connection type.",
+      "path": "This has characters that are not allowed.",
+      "host": "Enter a name such as example.com.",
+      "security": "This connection type needs TLS or Reality.",
+      "sni": "Enter a name such as example.com.",
+      "alpn": "Enter values such as h2, http/1.1.",
+      "fingerprint": "Choose a value from the list.",
+      "public_key": "This isn't a Reality public key.",
+      "short_id": "Enter up to 16 characters, using 0–9 and a–f."
+    },
+    "link_error": {
+      "not_a_link": "This isn't a subscription link.",
+      "already_added": "You already have this subscription.",
+      "no_servers": "No servers found there. The old link is still in use."
+    }
   },
   "host": {
     "title": "Custom SNI / host",
@@ -176,7 +241,10 @@
     "rename": "Rename",
     "delete": "Delete",
     "deleteAsk": "Delete {{name}}?",
-    "deleteUsers": "Used by: {{names}}. They will go back to their own values."
+    "deleteUsers": "Used by: {{names}}. They will go back to their own values.",
+    "port": "Local proxy port",
+    "portText": "For Proxy and System proxy. From 1024 to 65535.",
+    "badPort": "Enter a number from 1024 to 65535."
   },
   "notice": {
     "imported_one": "Added {{count}} server.",

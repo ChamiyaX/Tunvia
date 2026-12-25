@@ -7,13 +7,15 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use tunvia_core::host::{applies, can_apply, effective, pick_override, HostOverride, Trust};
-use tunvia_core::ipc::{Options, RouteMode, Stack};
+use tunvia_core::ipc::{ConnectionMode, Options, RouteMode, Stack, DEFAULT_PROXY_PORT};
 use tunvia_core::node::{engine, Engine, Node};
 use tunvia_core::subscription::{Usage, DEFAULT_UPDATE_HOURS};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub mode: ConnectionMode,
+    pub proxy_port: u16,
     pub route: RouteMode,
     pub block_ads: bool,
     pub strict_route: bool,
@@ -42,6 +44,8 @@ pub enum Theme {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            mode: ConnectionMode::Vpn,
+            proxy_port: DEFAULT_PROXY_PORT,
             route: RouteMode::Everything,
             block_ads: false,
             strict_route: true,
@@ -57,6 +61,8 @@ impl Default for Settings {
 impl Settings {
     pub fn options(&self) -> Options {
         Options {
+            mode: self.mode,
+            proxy_port: self.proxy_port,
             route: self.route,
             block_ads: self.block_ads,
             strict_route: self.strict_route,
@@ -71,6 +77,9 @@ pub struct Group {
     pub name: String,
     /// None for servers that were added one by one.
     pub url: Option<String>,
+    /// The user chose the name, so the provider's title no longer replaces it.
+    #[serde(default)]
+    pub renamed: bool,
     pub nodes: Vec<Node>,
     #[serde(default)]
     pub usage: Option<Usage>,
@@ -101,6 +110,8 @@ pub struct Data {
     pub groups: Vec<Group>,
     /// Kept apart from the servers and keyed by `Node.id`, so an update never loses them.
     pub overrides: HashMap<String, HostOverride>,
+    /// The provider's version of each server that was edited by hand.
+    pub originals: HashMap<String, Node>,
     /// Pins that the app captured itself, after a full certificate check (SPEC 6.6).
     pub pins: HashMap<String, Trust>,
     pub profiles: Vec<HostProfile>,
@@ -173,6 +184,7 @@ impl Data {
                     id: MANUAL.into(),
                     name: String::new(),
                     url: None,
+                    renamed: false,
                     nodes: vec![],
                     usage: None,
                     updated_at: 0,
@@ -185,6 +197,8 @@ impl Data {
         let Some(group) = self.groups.iter_mut().find(|g| g.id == MANUAL) else { return 0 };
         let mut added = 0;
         for n in nodes {
+            // Adding the link again brings the original back.
+            self.originals.remove(&n.id);
             match group.nodes.iter_mut().find(|o| o.id == n.id) {
                 Some(old) => *old = n,
                 None => {
@@ -196,12 +210,40 @@ impl Data {
         added
     }
 
+    /// Puts an edited server in place of every copy. The ID is still the original one.
+    pub fn save_edit(&mut self, edited: Node) {
+        let id = edited.id.clone();
+        let mut original = None;
+        for n in self.groups.iter_mut().flat_map(|g| g.nodes.iter_mut()).filter(|n| n.id == id) {
+            original = Some(std::mem::replace(n, edited.clone()));
+        }
+        let Some(original) = original else { return };
+        // A key captured from the old address says nothing about the new one.
+        self.pins.remove(&id);
+        let original = self.originals.entry(id.clone()).or_insert(original);
+        if *original == edited {
+            self.originals.remove(&id);
+        }
+    }
+
+    /// Keeps the user's edits when a subscription sends its list again.
+    pub fn keep_edits(&mut self, nodes: &mut [Node]) {
+        for n in nodes {
+            let Some(original) = self.originals.get_mut(&n.id) else { continue };
+            let edited = self.groups.iter().flat_map(|g| &g.nodes).find(|o| o.id == n.id);
+            if let Some(edited) = edited {
+                *original = std::mem::replace(n, edited.clone());
+            }
+        }
+    }
+
     /// Forgets what belonged to servers that no longer exist anywhere.
     pub fn tidy(&mut self) {
         self.groups.retain(|g| g.url.is_some() || !g.nodes.is_empty());
         let ids: std::collections::HashSet<String> = self.nodes().map(|(_, n)| n.id.clone()).collect();
         self.overrides.retain(|id, _| ids.contains(id));
         self.pins.retain(|id, _| ids.contains(id));
+        self.originals.retain(|id, _| ids.contains(id));
         if self.selected.as_ref().is_some_and(|s| !ids.contains(s)) {
             self.selected = None;
         }
@@ -241,6 +283,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tunvia_core::edit::Draft;
     use tunvia_core::host::Sha256Value;
     use tunvia_core::links::parse_link;
 
@@ -287,6 +330,46 @@ mod tests {
         data.groups[0].nodes.clear();
         data.tidy();
         assert!(data.overrides.is_empty());
+    }
+
+    #[test]
+    fn an_edit_survives_an_update_and_can_be_undone() {
+        let mut data = sample();
+        let old = data.groups[0].nodes[0].clone();
+        let mut draft = Draft::of(&old);
+        draft.server = "moved.example.com".into();
+        data.selected = Some(old.id.clone());
+        data.pins.insert(old.id.clone(), Trust::Pinned { sha256: Sha256Value([3; 32]) });
+        data.save_edit(draft.apply(&old).unwrap());
+        assert!(data.pins.is_empty());
+
+        // The provider sends the same server under a new name.
+        let mut fresh = vec![node("trojan://password@a.example.com:443#new-name")];
+        data.keep_edits(&mut fresh);
+        data.groups[0].nodes = fresh;
+        data.tidy();
+        assert_eq!(data.node(&old.id).unwrap().1.server, "moved.example.com");
+        assert_eq!(data.selected.as_ref(), Some(&old.id));
+
+        let original = data.originals[&old.id].clone();
+        assert_eq!(original.name, "new-name");
+        data.save_edit(original);
+        assert!(data.originals.is_empty());
+        assert_eq!(data.node(&old.id).unwrap().1.server, "a.example.com");
+    }
+
+    /// Files from the first version have none of the new fields.
+    #[test]
+    fn reads_older_files() {
+        let mut old = serde_json::to_value(sample()).unwrap();
+        old.as_object_mut().unwrap().remove("originals");
+        old["groups"][0].as_object_mut().unwrap().remove("renamed");
+        for key in ["mode", "proxy_port"] {
+            old["settings"].as_object_mut().unwrap().remove(key);
+        }
+        let data: Data = serde_json::from_value(old).unwrap();
+        assert_eq!(data.nodes().count(), 3);
+        assert_eq!(data.settings, Settings::default());
     }
 
     #[test]

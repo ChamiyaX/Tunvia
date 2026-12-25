@@ -7,11 +7,13 @@ mod ipc_client;
 mod net;
 mod os;
 mod store;
+mod sysproxy;
 mod tray;
 
 use app::App;
 use std::time::Duration;
 use store::{Store, Theme};
+use sysproxy::SystemProxy;
 use tauri::utils::config::WindowEffectsConfig;
 use tauri::window::Effect;
 use tauri::{AppHandle, DragDropEvent, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -59,6 +61,7 @@ pub fn quit(handle: &AppHandle) {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
+        app.restore_proxy();
         handle.exit(0);
     });
 }
@@ -106,6 +109,14 @@ fn create_window(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
 
 fn main() {
     let context = tauri::generate_context!();
+    if std::env::args().any(|a| a == sysproxy::RESTORE) {
+        // Started by Windows after a restart, or by the uninstaller. There is no window.
+        if let Some(roaming) = std::env::var_os("APPDATA") {
+            let folder = std::path::Path::new(&roaming).join(&context.config().identifier);
+            sysproxy::SystemProxy::new(&folder).restore_if_dead();
+        }
+        return;
+    }
     let updater = context.config().plugins.0.contains_key("updater");
     let mut builder = tauri::Builder::default()
         // First, so a second start only wakes up the first one.
@@ -119,10 +130,13 @@ fn main() {
     let result = builder
         .setup(|tauri_app| {
             let handle = tauri_app.handle().clone();
-            let (store, data) = Store::open(&handle.path().app_data_dir()?)?;
+            let folder = handle.path().app_data_dir()?;
+            let (store, data) = Store::open(&folder)?;
+            let proxy = SystemProxy::new(&folder);
+            proxy.restore_if_dead();
             let theme = data.settings.theme;
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-            handle.manage(App::new(handle.clone(), store, data, tx));
+            handle.manage(App::new(handle.clone(), store, proxy, data, tx));
             create_window(&handle, !std::env::args().any(|a| a == QUIET))?;
             apply_theme(&handle, theme);
             tray::create(&handle)?;
@@ -173,6 +187,10 @@ fn main() {
             commands::remove_server,
             commands::test_latency,
             commands::server_details,
+            commands::edit_view,
+            commands::save_server,
+            commands::undo_edit,
+            commands::save_group,
             commands::group_host,
             commands::test_host,
             commands::save_host,

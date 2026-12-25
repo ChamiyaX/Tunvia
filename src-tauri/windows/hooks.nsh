@@ -24,4 +24,7 @@
 !macro NSIS_HOOK_PREUNINSTALL
   nsExec::ExecToLog '"$INSTDIR\tunvia-service.exe" uninstall --wait'
   Pop $0
+  ; The local proxy is gone now, so Windows must not be left pointing to it.
+  nsExec::ExecToLog '"$INSTDIR\tunvia.exe" --restore-proxy'
+  Pop $0
 !macroend

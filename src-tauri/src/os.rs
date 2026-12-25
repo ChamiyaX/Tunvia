@@ -15,7 +15,7 @@ use windows_sys::Win32::System::Services::{
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
+pub fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
     text.as_ref().encode_wide().chain([0]).collect()
 }
 
@@ -87,6 +87,37 @@ pub fn service_pid() -> Option<u32> {
         CloseServiceHandle(manager);
         (ok && status.dwProcessId != 0).then_some(status.dwProcessId)
     }
+}
+
+/// A command Windows runs once at the next sign-in of this user. None removes it.
+pub fn set_run_once(command: Option<&str>) -> io::Result<()> {
+    set_value(r"Software\Microsoft\Windows\CurrentVersion\RunOnce", "TunviaProxy", command)
+}
+
+fn set_value(key: &str, name: &str, text: Option<&str>) -> io::Result<()> {
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    let (key, name) = (wide(key), wide(name));
+    // SAFETY: every string is NUL-terminated, and the size given is the size of the text in bytes.
+    let code = unsafe {
+        match text.map(wide) {
+            Some(t) => {
+                let size = std::mem::size_of_val(t.as_slice()) as u32;
+                RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, t.as_ptr().cast(), size)
+            }
+            None => RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr()),
+        }
+    };
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(code as i32))
+    }
+}
+
+/// Removes a connection that a test made up.
+#[cfg(test)]
+pub fn remove_connection(name: &str) {
+    let _ = set_value(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings\Connections", name, None);
 }
 
 /// Mica exists from build 22000 (Windows 11).

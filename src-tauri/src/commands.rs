@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Everything the window may ask for. Links stay on this side: the window only says "paste".
-use crate::app::{App, HostTarget, ImportResult, SaveHostResult, ServerDetails};
+use crate::app::{
+    App, EditView, HostTarget, ImportResult, SaveGroupResult, SaveHostResult, SaveServerResult, ServerDetails,
+};
 use crate::import;
 use crate::os;
 use crate::store::Settings;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use tunvia_core::edit::Draft;
 use tunvia_core::host::HostOverride;
 use tunvia_core::ipc::NodeTestResult;
 
@@ -128,6 +131,33 @@ pub fn test_latency(app: State<App>) {
 #[tauri::command]
 pub fn server_details(app: State<App>, id: String) -> Result<ServerDetails> {
     app.server_details(&id).ok_or(())
+}
+
+#[tauri::command]
+pub fn edit_view(app: State<App>, id: String) -> Result<EditView> {
+    app.edit_view(&id).ok_or(())
+}
+
+#[tauri::command]
+pub async fn save_server(app: State<'_, App>, id: String, draft: Draft) -> Result<SaveServerResult> {
+    Ok(app.save_server(&id, draft).await)
+}
+
+#[tauri::command]
+pub async fn undo_edit(app: State<'_, App>, id: String) -> Result<()> {
+    app.undo_edit(&id).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn save_group(
+    app: State<'_, App>,
+    id: String,
+    name: String,
+    link: String,
+    allow_http: bool,
+) -> Result<SaveGroupResult> {
+    Ok(app.save_group(&id, &name, &link, allow_http).await)
 }
 
 #[tauri::command]

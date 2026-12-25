@@ -6,7 +6,7 @@ use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
-use tunvia_core::ipc::RouteMode;
+use tunvia_core::ipc::{ConnectionMode, RouteMode};
 
 const SIZE: u32 = 32;
 const TRAY: &str = "main";
@@ -73,6 +73,7 @@ struct Words {
     connect: &'static str,
     disconnect: &'static str,
     auto: &'static str,
+    modes: [(ConnectionMode, &'static str, &'static str); 3],
     everything: &'static str,
     smart: &'static str,
     quit: &'static str,
@@ -92,6 +93,11 @@ fn words(language: Language) -> Words {
         connect: get("/home/connect"),
         disconnect: get("/home/disconnect"),
         auto: get("/home/auto"),
+        modes: [
+            (ConnectionMode::Proxy, "mode:proxy", get("/mode/proxy")),
+            (ConnectionMode::SystemProxy, "mode:system", get("/mode/system_proxy")),
+            (ConnectionMode::Vpn, "mode:vpn", get("/mode/vpn")),
+        ],
         everything: get("/route/everything"),
         smart: get("/route/smart"),
         quit: get("/tray/quit"),
@@ -128,6 +134,10 @@ fn menu(handle: &AppHandle, app: &App) -> tauri::Result<Menu<Wry>> {
         }
     }
     items.push(Box::new(line()?));
+    for (mode, id, text) in w.modes {
+        items.push(Box::new(check(id.into(), text, data.settings.mode == mode)?));
+    }
+    items.push(Box::new(line()?));
     let smart = data.settings.route == RouteMode::Smart;
     items.push(Box::new(check("route:everything".into(), w.everything, !smart)?));
     items.push(Box::new(check("route:smart".into(), w.smart, smart)?));
@@ -157,6 +167,10 @@ pub fn create(handle: &AppHandle) -> tauri::Result<()> {
             } else if let Some(route) = id.strip_prefix("route:") {
                 let mut settings = app.data().settings.clone();
                 settings.route = if route == "smart" { RouteMode::Smart } else { RouteMode::Everything };
+                app.set_settings(settings);
+            } else if let Some((mode, ..)) = words(Language::En).modes.into_iter().find(|m| m.1 == id) {
+                let mut settings = app.data().settings.clone();
+                settings.mode = mode;
                 app.set_settings(settings);
             } else if id == "toggle" {
                 app.toggle();
@@ -202,6 +216,7 @@ mod tests {
     fn menu_words_exist() {
         for l in [Language::En, Language::Si] {
             let w = words(l);
+            assert!(w.modes.iter().all(|m| !m.2.is_empty()));
             assert!([w.connect, w.disconnect, w.auto, w.everything, w.smart, w.quit].iter().all(|t| !t.is_empty()));
         }
     }
