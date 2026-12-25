@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+<#
+Builds the installer.
+  .\scripts\build.ps1            unsigned, for testing in a VM
+  .\scripts\build.ps1 -Release   signed, with updater files. Needs these variables:
+     TUNVIA_SIGN_THUMBPRINT, TUNVIA_UPDATE_URL (https), TUNVIA_UPDATE_PUBKEY, TUNVIA_SOURCE_URL,
+     TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#>
+param([switch]$Release)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+function Invoke-Checked([string]$Exe, [string[]]$Arguments) { & $Exe @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Exe failed" } }
+
+& "$PSScriptRoot\fetch-core.ps1"
+& "$PSScriptRoot\fetch-rules.ps1"
+Invoke-Checked node @('scripts/notices.mjs')
+Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'tunvia-service')
+Copy-Item -Force target\release\tunvia-service.exe src-tauri\binaries\tunvia-service-x86_64-pc-windows-msvc.exe
+$arguments = @('tauri', 'build')
+if ($Release) {
+  foreach ($v in 'TUNVIA_SIGN_THUMBPRINT', 'TUNVIA_UPDATE_URL', 'TUNVIA_UPDATE_PUBKEY', 'TUNVIA_SOURCE_URL', 'TAURI_SIGNING_PRIVATE_KEY') {
+    if (-not [Environment]::GetEnvironmentVariable($v)) { throw "$v is not set" }
+  }
+  $config = @{
+    bundle = @{ createUpdaterArtifacts = $true
+      windows = @{ signCommand = @{ cmd = 'powershell'; args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\sign.ps1", '%1') } } }
+    plugins = @{ updater = @{ endpoints = @($env:TUNVIA_UPDATE_URL); pubkey = $env:TUNVIA_UPDATE_PUBKEY; windows = @{ installMode = 'passive' } } }
+  }
+  $file = Join-Path $env:TEMP 'tunvia-release.json'
+  [IO.File]::WriteAllText($file, ($config | ConvertTo-Json -Depth 8))
+  $arguments += @('--config', $file)
+}
+Invoke-Checked npx $arguments
+Get-ChildItem target\release\bundle\nsis\*.exe | Get-FileHash -Algorithm SHA256 | Format-List Path, Hash

@@ -1,0 +1,35 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - run: npm ci
+      - run: ./scripts/fetch-core.ps1
+      - run: ./scripts/fetch-rules.ps1
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npx vite build
+      - run: node scripts/screenshots.mjs
+      - run: cargo fmt --all --check
+      - name: Build the service for the bundle
+        run: |
+          cargo build --release --locked -p tunvia-service
+          Copy-Item target/release/tunvia-service.exe src-tauri/binaries/tunvia-service-x86_64-pc-windows-msvc.exe
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked -- --test-threads=1
+        env: { REQUIRE_CORES: '1' }
+      - run: node scripts/notices.mjs
+      - run: git diff --exit-code THIRD_PARTY_NOTICES.md
+      - run: |
+          cargo install cargo-deny --locked
+          cargo deny check
