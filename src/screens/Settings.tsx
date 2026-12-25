@@ -30,6 +30,26 @@ function Choice<T extends string>({ label, value, options, onChange }: {
   );
 }
 
+/** Saved when the field is left or Enter is pressed, so typing never reconnects. */
+function Port({ value, onSave }: { value: number; onSave: (port: number) => void }) {
+  const t = useT();
+  const id = useId();
+  const [text, setText] = useState(String(value));
+  const port = Number(text);
+  const ok = /^\d+$/.test(text) && port >= 1024 && port <= 65535;
+  const save = () => { if (ok && port !== value) onSave(port); };
+  return (
+    <div className="py-1">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1">
+        <label htmlFor={id} className="flex-1">{t('settings.port')}</label>
+        <input id={id} className="field num w-24!" inputMode="numeric" maxLength={5} value={text} aria-invalid={!ok} aria-describedby={`${id}h`}
+          onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
+      </div>
+      <p id={`${id}h`} role={ok ? undefined : 'alert'} className={`text-sm ${ok ? 'text-muted' : 'text-danger'}`}>{t(ok ? 'settings.portText' : 'settings.badPort')}</p>
+    </div>
+  );
+}
+
 function Rename({ profile, onClose }: { profile: HostProfile; onClose: () => void }) {
   const t = useT();
   const [name, setName] = useState(profile.name);
@@ -79,6 +99,7 @@ export function Settings() {
               ]} />
             </div>
           ))}
+          <Port value={s.proxy_port} onSave={(proxy_port) => set({ proxy_port })} />
           <Switch label={t('settings.blockAds')} on={s.block_ads} onChange={(v) => set({ block_ads: v })} />
           <h3 className="pt-1">{t('settings.smartTitle')}</h3>
           <p className="text-sm text-muted">{t('settings.smartText')}</p>

@@ -2,6 +2,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Confirm, Dialog, Header, Icon, Menu } from '../components/ui';
+import { EditGroup } from './EditServer';
 import { importFile, importQr, pasteLink, run } from '../lib/add';
 import { backend } from '../lib/backend';
 import { useT } from '../lib/i18n';
@@ -49,6 +50,7 @@ export function Servers() {
   const [askHttp, setAskHttp] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const [remove, setRemove] = useState<{ name: string; run: () => Promise<void> } | null>(null);
+  const [edit, setEdit] = useState<Group | null>(null);
   const [focus, setFocus] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -118,6 +120,7 @@ export function Servers() {
               </button>
             )}
             <Menu icon="more" label={t('servers.more', { name: groupName })} items={[
+              ...(group.subscription ? [{ label: t('servers.edit'), run: () => setEdit(group) }] : []),
               { label: t('host.title'), run: () => go({ name: 'host', target: { group: group.id }, title: groupName }) },
               { label: t('servers.remove'), danger: true, run: () => setRemove({ name: groupName, run: () => backend.removeGroup(group.id) }) },
             ]} />
@@ -129,7 +132,7 @@ export function Servers() {
     const server = r.kind === 'server' ? r.server : null;
     const checked = view.selected === (server?.id ?? null);
     const ms = server ? latency[server.id] : undefined;
-    const labels = [server?.customHost && t('servers.customHost'), server?.notVerified && t('servers.notVerified')].filter(Boolean);
+    const labels = [server?.edited && t('servers.edited'), server?.customHost && t('servers.customHost'), server?.notVerified && t('servers.notVerified')].filter(Boolean);
     return (
       <div className="flex items-center px-2">
         <button role="radio" aria-checked={checked} data-row={i} tabIndex={i === current ? 0 : -1} onFocus={() => setFocus(i)}
@@ -147,6 +150,7 @@ export function Servers() {
         </button>
         {server && (
           <Menu icon="more" tabIndex={i === current ? 0 : -1} label={t('servers.more', { name: server.name })} items={[
+            { label: t('servers.edit'), run: () => go({ name: 'edit', server: server.id }) },
             { label: t('host.title'), run: () => go({ name: 'host', target: { server: server.id }, title: server.name }) },
             { label: t('servers.details'), run: () => setDetails(server.id) },
             { label: t('servers.remove'), danger: true, run: () => setRemove({ name: server.name, run: () => backend.removeServer(server.id) }) },
@@ -179,6 +183,7 @@ export function Servers() {
         </div>
       </div>
       {details && <Details id={details} onClose={() => setDetails(null)} />}
+      {edit && <EditGroup group={edit} onClose={() => setEdit(null)} />}
       {remove && (
         <Confirm title={t('servers.removeAsk', { name: remove.name })} yes={t('servers.remove')} danger
           onYes={() => run(remove.run())} onClose={() => setRemove(null)} />

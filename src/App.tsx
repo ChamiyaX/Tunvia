@@ -6,6 +6,7 @@ import { backend, canFake } from './lib/backend';
 import { useT } from './lib/i18n';
 import { useStore } from './lib/store';
 import { CustomHost } from './screens/CustomHost';
+import { EditServer } from './screens/EditServer';
 import { Home } from './screens/Home';
 import { Servers } from './screens/Servers';
 import { Settings } from './screens/Settings';
@@ -33,9 +34,10 @@ function useTheme() {
 function Announcer() {
   const t = useT();
   const state = useStore((s) => s.state);
+  const port = useStore((s) => s.view?.settings.proxy_port ?? 0);
   return (
     <div className="sr-only" role="status" aria-live="polite">
-      {state.name === 'problem' ? t(`problem.${state.kind}.text`) : t(`state.${state.name}`)}
+      {state.name === 'problem' ? t(`problem.${state.kind}.text`, { port }) : t(`state.${state.name}`)}
     </div>
   );
 }
@@ -86,7 +88,7 @@ export function App() {
   }, [apply]);
   useEffect(() => {
     const back = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && screen.name !== 'home') go({ name: screen.name === 'host' ? 'servers' : 'home' });
+      if (e.key === 'Escape' && screen.name !== 'home') go({ name: screen.name === 'host' || screen.name === 'edit' ? 'servers' : 'home' });
     };
     window.addEventListener('keydown', back);
     return () => window.removeEventListener('keydown', back);
@@ -98,6 +100,7 @@ export function App() {
       {screen.name === 'servers' && <Servers />}
       {screen.name === 'settings' && <Settings />}
       {screen.name === 'host' && <CustomHost target={screen.target} title={screen.title} />}
+      {screen.name === 'edit' && <EditServer server={screen.server} />}
       <Announcer />
       <Notice />
       <LinkQuestion />

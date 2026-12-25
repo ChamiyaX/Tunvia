@@ -11,7 +11,8 @@ export type ProblemKind =
   | 'TunnelNotCarryingTraffic'
   | 'CoreBlocked'
   | 'ServiceMissing'
-  | 'CoreCrashed';
+  | 'CoreCrashed'
+  | 'PortInUse';
 
 export type State =
   | { name: 'off' | 'starting' | 'checking' | 'stopping' }
@@ -31,6 +32,7 @@ export type Server = {
   name: string;
   customHost: boolean;
   notVerified: boolean;
+  edited: boolean;
 };
 
 export type Usage = { used: number; total: number | null; expire: number | null };
@@ -44,7 +46,11 @@ export type Group = {
   updateFailed: boolean;
 };
 
+export type Mode = 'proxy' | 'system_proxy' | 'vpn';
+
 export type Settings = {
+  mode: Mode;
+  proxy_port: number;
   route: 'everything' | 'smart';
   block_ads: boolean;
   strict_route: boolean;
@@ -86,6 +92,37 @@ export type ServerDetails = {
   own: HostOverride | null;
 };
 
+/** The edit form. An ID or a password is only ever sent, never received: empty keeps the old one. */
+export type Draft = {
+  name: string;
+  server: string;
+  port: number;
+  uuid: string;
+  password: string;
+  method: string;
+  vision: boolean;
+  network: 'tcp' | 'ws' | 'grpc' | 'http' | 'http_upgrade' | 'xhttp';
+  path: string;
+  host: string;
+  security: 'none' | 'tls' | 'reality';
+  sni: string;
+  alpn: string;
+  fingerprint: string;
+  public_key: string;
+  short_id: string;
+};
+export type DraftField = 'server' | 'port' | 'uuid' | 'password' | 'method' | 'network' | 'path' | 'host' | 'security'
+  | 'sni' | 'alpn' | 'fingerprint' | 'public_key' | 'short_id';
+export type EditView = {
+  draft: Draft;
+  shows: { uuid: boolean; password: boolean; method: boolean; vision: boolean; network: boolean; security: boolean; quic: boolean };
+  methods: string[];
+  fingerprints: string[];
+  edited: boolean;
+};
+export type SaveServerResult = { status: 'saved' } | { status: 'invalid'; field: DraftField };
+export type SaveGroupResult = 'saved' | 'insecure' | 'not_a_link' | 'already_added' | 'no_servers';
+
 export type ImportResult = { added: number; skipped: number; reasons: string[]; insecureUrl: boolean };
 export type HostField = 'sni' | 'host' | 'address';
 export type HostProblem = 'empty' | 'too_long' | 'not_a_host' | 'sni_is_ip' | { suggest: string };
@@ -101,7 +138,7 @@ export type TestResult =
 export type AppEvent =
   | { type: 'view'; view: View }
   | { type: 'state'; state: State }
-  | { type: 'traffic'; up: number; down: number }
+  | { type: 'traffic'; up: number; down: number; up_total: number; down_total: number }
   | { type: 'active'; id: string; ms: number | null }
   | { type: 'latency'; id: string; ms: number | null }
   | { type: 'link'; request: LinkRequest }
@@ -125,6 +162,10 @@ export type Commands = {
   removeServer(id: string): Promise<void>;
   testLatency(): Promise<void>;
   serverDetails(id: string): Promise<ServerDetails>;
+  editView(id: string): Promise<EditView>;
+  saveServer(id: string, draft: Draft): Promise<SaveServerResult>;
+  undoEdit(id: string): Promise<void>;
+  saveGroup(id: string, name: string, link: string, allowHttp: boolean): Promise<SaveGroupResult>;
   groupHost(id: string): Promise<HostOverride | null>;
   testHost(id: string, value: HostOverride): Promise<TestResult>;
   saveHost(target: HostTarget, value: HostOverride): Promise<SaveHostResult>;

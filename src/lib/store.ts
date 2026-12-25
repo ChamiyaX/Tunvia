@@ -4,7 +4,8 @@ import type { AppEvent, LinkRequest, State, View } from './types';
 
 export type Screen =
   | { name: 'home' | 'servers' | 'settings' }
-  | { name: 'host'; target: { server: string } | { group: string }; title: string };
+  | { name: 'host'; target: { server: string } | { group: string }; title: string }
+  | { name: 'edit'; server: string };
 
 type Notice = { key: string; values?: Record<string, number> };
 
@@ -13,7 +14,7 @@ export type Store = {
   state: State;
   /** When the connection came up, on this window's own clock. */
   since: number;
-  traffic: { up: number; down: number } | null;
+  traffic: { up: number; down: number; upTotal: number; downTotal: number } | null;
   active: { id: string; ms: number | null } | null;
   latency: Record<string, number | null>;
   link: LinkRequest | null;
@@ -49,7 +50,7 @@ export const useStore = create<Store>((set) => ({
             ? { state: e.state, since: Date.now() - e.state.seconds * 1000 }
             : { state: e.state, traffic: null, active: null };
         case 'traffic':
-          return { traffic: { up: e.up, down: e.down } };
+          return { traffic: { up: e.up, down: e.down, upTotal: e.up_total, downTotal: e.down_total } };
         case 'active':
           return { active: { id: e.id, ms: e.ms } };
         case 'latency':

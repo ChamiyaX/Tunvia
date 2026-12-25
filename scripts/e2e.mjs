@@ -14,6 +14,8 @@ const appExe = path.join(root, 'target/debug/tunvia.exe');
 const appData = path.join(process.env.APPDATA, 'app.tunvia.desktop');
 if (fs.existsSync(appData)) throw new Error(`${appData} exists. Move it away first, so real servers are not touched.`);
 const cargo = (args) => execFileSync('cargo', args, { cwd: root, stdio: 'inherit' });
+// The app contains the built window, so an old one would be tested without this.
+execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit', shell: true });
 cargo(['build', '-p', 'tunvia-service', '--example', 'dev_service']);
 cargo(['build', '-p', 'tunvia', '--features', 'dev-service,tauri/custom-protocol']);
 
@@ -72,7 +74,7 @@ try {
   await page.locator('section').last().locator('button').first().click();
   check('measures the server', await page.locator('[data-row="2"]').getByText(/\d+ ms/).waitFor({ timeout: 15000 }).then(() => true, () => false));
   await page.locator('[data-row="2"] + div button').click();
-  await page.getByRole('menuitem').first().click();
+  await page.getByRole('menuitem').nth(1).click();
   check('Shadowsocks offers no SNI or host', await page.locator('input').count() === 0);
   await page.locator('button[aria-expanded]').click();
   await page.locator('input').fill('https://127.0.0.1/x');
@@ -83,6 +85,69 @@ try {
   check('the Test button works', await has(/Works · \d+ ms/, 30000));
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+
+  // Editing by hand: a wrong port breaks the server, and undoing the edit repairs it.
+  const openEdit = async () => {
+    await page.locator('section').last().locator('button').first().click();
+    await page.locator('[data-row="2"] + div button').click();
+    await page.getByRole('menuitem').first().click();
+    await page.locator('form').waitFor();
+  };
+  const home = async () => { await page.keyboard.press('Escape'); await page.locator('.power').waitFor(); };
+  const isState = (s, ms = 30000) => page.locator(`.power[data-state=${s}]`).waitFor({ timeout: ms }).then(() => true, () => false);
+  await openEdit();
+  const received = await page.evaluate((id) => window.__TAURI_INTERNALS__.invoke('edit_view', { id }).then(JSON.stringify),
+    await page.evaluate(() => new Promise((ok) => {
+      const { invoke, transformCallback } = window.__TAURI_INTERNALS__;
+      const handler = transformCallback((e) => e.payload.type === 'view' && ok(e.payload.view.groups[0].servers[0].id));
+      void invoke('plugin:event|listen', { event: 'app', target: { kind: 'Any' }, handler }).then(() => invoke('load'));
+    })));
+  check('the edit screen never receives the password', received.includes('127.0.0.1') && !received.includes('secret'));
+  await page.locator('form input').nth(2).fill('0');
+  await page.locator('.btn-primary').click();
+  check('a wrong port is refused', await has('Enter a number from 1 to 65535.'));
+  await page.locator('form input').first().fill('Renamed test');
+  await page.locator('form input').nth(2).fill(String(await freePort()));
+  await page.locator('.btn-primary').click();
+  check('the edited server is shown as edited', await has('Edited') && await has('Renamed test'));
+  await home();
+  check('the edit is really used', await has("This server isn't answering.", 40000));
+  await openEdit();
+  await page.getByText('Undo my changes').click();
+  check('undo brings the original back', await has('Local test'));
+  await home();
+
+  // The two modes without a TUN. This build sets a made-up connection, never the PC's proxy.
+  const proxyPort = await freePort();
+  await page.locator('header button').click();
+  await page.locator('input[inputmode=numeric]').fill(String(proxyPort));
+  await page.locator('input[inputmode=numeric]').press('Enter');
+  await home();
+  const through = () => {
+    try {
+      return execFileSync('curl.exe', ['-s', '-o', 'NUL', '-w', '%{http_code}', '--max-time', '15', '-x', `http://127.0.0.1:${proxyPort}`, 'https://www.gstatic.com/generate_204']).toString();
+    } catch { return 'failed'; }
+  };
+  const windowsProxy = () => execFileSync('powershell', ['-NoProfile', '-Command',
+    "$v = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\Connections').'Tunvia development'; if ($v) { \"$($v[8]) \" + [Text.Encoding]::ASCII.GetString($v) }"]).toString();
+  const ours = (text) => (Number(text.split(' ')[0]) & 2) !== 0 && text.includes(`127.0.0.1:${proxyPort}`);
+  await page.getByRole('radio', { name: 'Proxy', exact: true }).click();
+  await page.locator('.power').click();
+  check('Proxy mode connects', await isState('on'));
+  check('Proxy mode shows its address', await has(`127.0.0.1:${proxyPort}`));
+  check('a program can use the proxy', through() === '204');
+  check('Proxy mode leaves Windows alone', !ours(windowsProxy()));
+  check('the traffic is counted', await page.getByText(/^(?!0 B)\d.* in total$/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
+  await page.screenshot({ path: path.join(root, 'screenshots/real-proxy.png') });
+  await page.getByRole('radio', { name: 'System proxy' }).click();
+  await isState('busy', 5000);
+  check('System proxy mode reconnects', await isState('on'));
+  check('System proxy mode sets the Windows proxy', ours(windowsProxy()));
+  await page.locator('.power').click();
+  await isState('off');
+  check('disconnecting puts the Windows proxy back', !ours(windowsProxy()));
+  await page.locator('.power').click();
+  check('connects again', await isState('on') && ours(windowsProxy()));
 
   // The window's own rights: no network and no other commands.
   const blocked = await page.evaluate(() => fetch('https://example.com').then(() => false, () => true));
@@ -96,6 +161,7 @@ try {
   await wait(500);
   const cores = execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${core}\\*' }).Count`]).toString().trim();
   check('ending the helper also ends the core', cores === '0');
+  check('losing the helper puts the Windows proxy back', !ours(windowsProxy()));
   start(path.join(root, 'target/debug/examples/dev_service.exe'), [core, path.join(dir, 'data'), appExe]);
   check('recovers when the helper returns', await has('Not connected', 20000));
   check('no errors in the window', errors.length === 0);
@@ -109,6 +175,7 @@ try {
   await browser?.close().catch(() => {});
   for (const c of children) c.kill();
   await wait(1500);
+  execFileSync('powershell', ['-NoProfile', '-Command', "Remove-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\Connections' -Name 'Tunvia development' -ErrorAction SilentlyContinue; exit 0"]);
   for (const d of [dir, appData]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }
 process.exit(results.every(Boolean) ? 0 : 1);

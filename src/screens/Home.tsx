@@ -27,32 +27,62 @@ function useProblemAction() {
       case 'SharingConflict': return run(backend.openPage('hotspot'));
       case 'CoreBlocked':
       case 'ServiceMissing': return run(backend.repair());
+      case 'PortInUse': return go({ name: 'settings' });
       case 'CoreCrashed': return run(backend.copyDiagnostics());
       default: return run(backend.connect());
     }
   };
 }
 
-function Routing({ settings }: { settings: Settings }) {
-  const t = useT();
-  const options = ['everything', 'smart'] as const;
-  const pick = (route: Settings['route']) => run(backend.setSettings({ ...settings, route }));
+function Segments<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: [T, string][]; onChange: (v: T) => void;
+}) {
   return (
-    <div role="radiogroup" aria-label={t('home.routing')} className="flex rounded-md border border-line bg-surface p-1"
+    <div role="radiogroup" aria-label={label} className="flex rounded-md border border-line bg-surface p-1"
       onKeyDown={(e) => {
-        if (!e.key.startsWith('Arrow')) return;
-        const other = settings.route === 'smart' ? 'everything' : 'smart';
-        pick(other);
-        e.currentTarget.querySelector<HTMLElement>(`[data-route=${other}]`)?.focus();
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        const at = (options.findIndex(([v]) => v === value) + step + options.length) % options.length;
+        onChange(options[at]![0]);
+        e.currentTarget.querySelectorAll('button')[at]?.focus();
         e.preventDefault();
       }}>
-      {options.map((r) => (
-        <button key={r} role="radio" data-route={r} aria-checked={settings.route === r} tabIndex={settings.route === r ? 0 : -1}
-          onClick={() => pick(r)}
-          className={`min-h-10 flex-1 rounded-md border px-2 py-2 ${settings.route === r ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted'}`}>
-          {t(`route.${r}`)}
+      {options.map(([v, text]) => (
+        <button key={v} role="radio" aria-checked={value === v} tabIndex={value === v ? 0 : -1} onClick={() => { if (v !== value) onChange(v); }}
+          className={`min-h-10 min-w-0 flex-1 rounded-md border px-1 py-1 ${value === v ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted'}`}>
+          {text}
         </button>
       ))}
+    </div>
+  );
+}
+
+function ModeChoice({ settings }: { settings: Settings }) {
+  const t = useT();
+  const help = { proxy: 'mode.proxyHelp', system_proxy: 'mode.systemHelp', vpn: 'mode.vpnHelp' }[settings.mode];
+  return (
+    <div>
+      <Segments label={t('mode.label')} value={settings.mode} onChange={(mode) => run(backend.setSettings({ ...settings, mode }))}
+        options={[['proxy', t('mode.proxy')], ['system_proxy', t('mode.system_proxy')], ['vpn', t('mode.vpn')]]} />
+      <p className="selectable num mt-1 text-center text-sm text-muted">{t(help, { address: `127.0.0.1:${settings.proxy_port}` })}</p>
+    </div>
+  );
+}
+
+function Speed() {
+  const t = useT();
+  const traffic = useStore((s) => s.traffic) ?? { up: 0, down: 0, upTotal: 0, downTotal: 0 };
+  const side = (icon: 'down' | 'up', label: string, speed: number, total: number) => (
+    <div className="min-w-0 flex-1 px-3 py-2">
+      <div className="flex items-center justify-center gap-1 text-sm text-muted"><Icon name={icon} size={13} />{label}</div>
+      <div className="text-lg font-semibold">{bytes(speed)}/s</div>
+      <div className="text-sm text-muted">{t('home.total', { total: bytes(total) })}</div>
+    </div>
+  );
+  return (
+    <div className="num flex w-full max-w-90 divide-x divide-line rounded-md border border-line bg-surface">
+      {side('down', t('home.download'), traffic.down, traffic.downTotal)}
+      {side('up', t('home.upload'), traffic.up, traffic.upTotal)}
     </div>
   );
 }
@@ -74,7 +104,7 @@ function UsageLine({ view, serverId }: { view: View; serverId: string | null }) 
 
 export function Home() {
   const t = useT();
-  const { view, state, since, traffic, active, go, moved } = useStore();
+  const { view, state, since, active, go, moved } = useStore();
   const [askHttp, setAskHttp] = useState(false);
   const act = useProblemAction();
   if (!view) return null;
@@ -107,7 +137,7 @@ export function Home() {
         </section>
       ) : (
         <>
-          <section className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-4 text-center">
+          <section className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-2 text-center">
             <button className="power shrink-0" data-state={on ? 'on' : problem ? 'problem' : busy ? 'busy' : 'off'} autoFocus={moved}
               disabled={state.name === 'stopping'} onClick={press}
               aria-label={t(on ? 'home.disconnect' : busy ? 'home.cancel' : 'home.connect')}>
@@ -116,22 +146,17 @@ export function Home() {
             <div className="flex min-h-16 flex-col items-center gap-1">
               {problem ? (
                 <>
-                  <p className="text-md text-danger">{t(`problem.${problem}.text`)}</p>
+                  <p className="text-md text-danger">{t(`problem.${problem}.text`, { port: view.settings.proxy_port })}</p>
                   <button className="btn mt-2" onClick={() => act(problem)}>{t(`problem.${problem}.button`)}</button>
                 </>
               ) : (
                 <p className="text-lg font-semibold">{t(`state.${state.name}`)}</p>
               )}
               {on && <Uptime since={since} />}
-              {on && traffic && (
-                <div className="num mt-3 flex gap-6 text-sm">
-                  <span className="flex items-center gap-1"><Icon name="down" size={13} /><span className="sr-only">{t('home.download')}</span>{bytes(traffic.down)}/s</span>
-                  <span className="flex items-center gap-1"><Icon name="up" size={13} /><span className="sr-only">{t('home.upload')}</span>{bytes(traffic.up)}/s</span>
-                </div>
-              )}
             </div>
+            {on && <Speed />}
           </section>
-          <section className="flex shrink-0 flex-col gap-3 p-4">
+          <section className="flex shrink-0 flex-col gap-2 px-4 pt-2 pb-3">
             <button className="btn w-full justify-between! gap-3 text-left!" onClick={() => go({ name: 'servers' })}>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{shown?.name ?? t('home.auto')}</span>
@@ -144,7 +169,9 @@ export function Home() {
               )}
               <Icon name="next" size={16} />
             </button>
-            <Routing settings={view.settings} />
+            <ModeChoice settings={view.settings} />
+            <Segments label={t('home.routing')} value={view.settings.route} options={[['everything', t('route.everything')], ['smart', t('route.smart')]]}
+              onChange={(route) => run(backend.setSettings({ ...view.settings, route }))} />
             {view.leftOut > 0 && <p className="text-center text-sm text-muted">{t('home.leftOut', { count: view.leftOut })}</p>}
             <UsageLine view={view} serverId={shownId} />
           </section>

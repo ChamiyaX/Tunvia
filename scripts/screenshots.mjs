@@ -7,7 +7,7 @@ process.env.TUNVIA_FAKE = '1';
 const { createServer } = await import('vite');
 
 const STATES = ['empty', 'off', 'starting', 'checking', 'on', 'NoInternet', 'ServerUnreachable', 'SubscriptionExpired',
-  'ClockWrong', 'SharingConflict', 'OtherVpn', 'TunnelNotCarryingTraffic', 'CoreBlocked', 'ServiceMissing', 'CoreCrashed'];
+  'ClockWrong', 'SharingConflict', 'OtherVpn', 'TunnelNotCarryingTraffic', 'CoreBlocked', 'ServiceMissing', 'CoreCrashed', 'PortInUse'];
 const out = 'screenshots';
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);
@@ -62,6 +62,27 @@ for (const lang of ['en', 'si']) for (const theme of ['light', 'dark'])
       await open(`state=${state}`);
       await shot(page, `${at}-home-${state}`);
     }
+    for (const mode of ['proxy', 'system_proxy']) {
+      await open(`state=on&mode=${mode}`);
+      await shot(page, `${at}-home-${mode}`);
+    }
+    for (const kind of ['', '&reality=1']) {
+      await open(`state=on${kind}`);
+      await page.locator('section').last().locator('button').first().click();
+      await page.locator('[data-row="3"] + div button').click();
+      await page.getByRole('menuitem').first().click();
+      await page.locator('form input').nth(3).fill('nonsense');
+      await page.locator('.btn-primary').click();
+      await shot(page, `${at}-edit${kind ? '-reality' : ''}`);
+      await page.locator('form > div').first().evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await shot(page, `${at}-edit${kind ? '-reality' : ''}-end`);
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('h2 ~ div button').first().click();
+    await page.getByRole('menuitem').first().click();
+    await page.locator('dialog input').nth(1).fill('nonsense');
+    await page.locator('dialog .btn-primary').click();
+    await shot(page, `${at}-edit-subscription`);
     await open('state=on&reality=1&trust=1');
     await page.locator('section button').first().waitFor();
     await page.locator('section').last().locator('button').first().click();
@@ -72,7 +93,7 @@ for (const lang of ['en', 'si']) for (const theme of ['light', 'dark'])
     await page.locator('[data-row="3"]').focus();
     await page.locator('[data-row="3"] + div button').click();
     await shot(page, `${at}-servers-menu`);
-    await page.locator('[role=menuitem]').first().click();
+    await page.locator('[role=menuitem]').nth(1).click();
     await page.locator('input').first().fill('https://example.com/x');
     await page.locator('.btn-primary').click();
     await shot(page, `${at}-host-suggest`);
