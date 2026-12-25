@@ -10,12 +10,18 @@ param([switch]$Release)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+# A clean Windows does not have this DLL, so nothing we ship may need it.
+function Assert-NoRuntimeDll([string]$File) {
+  $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $root $File)))
+  if ($text -match "(?i)vcruntime140(_1)?\.dll|msvcp140\.dll") { throw "$File needs the Visual C++ runtime" }
+}
 function Invoke-Checked([string]$Exe, [string[]]$Arguments) { & $Exe @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Exe failed" } }
 
 & "$PSScriptRoot\fetch-core.ps1"
 & "$PSScriptRoot\fetch-rules.ps1"
 Invoke-Checked node @('scripts/notices.mjs')
 Invoke-Checked cargo @('build', '--release', '--locked', '-p', 'tunvia-service')
+Assert-NoRuntimeDll target\release\tunvia-service.exe
 Copy-Item -Force target\release\tunvia-service.exe src-tauri\binaries\tunvia-service-x86_64-pc-windows-msvc.exe
 $arguments = @('tauri', 'build')
 if ($Release) {
@@ -32,4 +38,5 @@ if ($Release) {
   $arguments += @('--config', $file)
 }
 Invoke-Checked npx $arguments
+Assert-NoRuntimeDll target\release\tunvia.exe
 Get-ChildItem target\release\bundle\nsis\*.exe | Get-FileHash -Algorithm SHA256 | Format-List Path, Hash
