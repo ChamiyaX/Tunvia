@@ -28,3 +28,19 @@
   nsExec::ExecToLog '"$INSTDIR\tunvia.exe" --restore-proxy'
   Pop $0
 !macroend
+
+; Choosing Cancel at "Tunvia is running" stops here after the helper was already stopped or
+; removed. The program files are still in place, so bring it back.
+Function .onInstFailed
+  ${If} ${FileExists} "$INSTDIR\tunvia-service.exe"
+    nsExec::ExecToLog '"$INSTDIR\tunvia-service.exe" install --start'
+    Pop $0
+  ${EndIf}
+FunctionEnd
+
+Function un.onUninstFailed
+  ${If} ${FileExists} "$INSTDIR\tunvia-service.exe"
+    nsExec::ExecToLog '"$INSTDIR\tunvia-service.exe" install --start'
+    Pop $0
+  ${EndIf}
+FunctionEnd

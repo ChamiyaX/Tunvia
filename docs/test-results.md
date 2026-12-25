@@ -1,0 +1,24 @@
+# Test results
+
+## 25 December 2026, Windows 11 Pro 10.0.26200 in Hyper-V
+
+Installed app, driven through its own window. The account was an administrator, with the app itself
+not elevated. The servers were our own sing-box and Xray inside the same VM, so the public IP does
+not change; the server's log showed which connections arrived.
+
+Passed:
+
+- VPN over Shadowsocks, VLESS with WebSocket, VMess, Trojan, Hysteria2, TUIC, Reality, and XHTTP with Reality
+- Everything mode: no DNS packet left the network card (with a control capture without the VPN)
+- Smart: `.lk` direct, others through the server. Block ads
+- Proxy, System proxy and VPN, and switching between them. A proxy set by hand returns
+- `scripts/smoke.ps1`: all lines
+- Ending `tunvia.exe`; server off; clock 10 minutes wrong; missing or replaced `sing-box.exe`
+- Network card off for 8 s
+- Upgrade 0.1.0 to 0.1.1 while connected, silent and passive; uninstall while connected; install outside Program Files refused
+- Helper service deleted, then the command behind Repair
+
+Found and fixed: choosing Cancel at "Tunvia is running" left the helper stopped. Tested with a
+silent install that was not allowed to close the app, which stops at the same place.
+
+Memory after connecting: app 6 MB, service 4 MB, sing-box 82 MB. CPU while idle: 0%.
