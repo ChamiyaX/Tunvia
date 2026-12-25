@@ -21,6 +21,24 @@ Use a VM with a snapshot, once with Windows 10 22H2 and once with Windows 11, si
 - [ ] Only normal servers in use: `xray.exe` is not running *(smoke, -NormalOnly)*
 - [ ] XHTTP connected and idle for 5 minutes: `xray.exe` CPU is near 0%
 
+## Connection modes
+
+- [ ] Proxy: a browser set to 127.0.0.1:2080 shows the server's IP, and other programs do not
+- [ ] System proxy: Edge shows the server's IP. After disconnecting, Windows' proxy page is as before
+- [ ] The same with a proxy already set by hand in Windows: it returns
+- [ ] System proxy, then power off the VM: after signing in, the internet works before Tunvia opens
+- [ ] System proxy, then end `tunvia.exe`: pages still load. Open it and disconnect: the proxy is gone
+- [ ] System proxy, then uninstall: the Windows proxy is as before
+- [ ] Another PC on the network cannot use port 2080
+- [ ] Switch between the three modes while connected: connected again each time
+- [ ] Speed on Home is close to what Task Manager shows during a download
+
+## Editing
+
+- [ ] Change the address of a server from a subscription, update the subscription: the change is still there
+- [ ] Undo my changes: it connects as before
+- [ ] Rename a subscription and update it: the new name stays
+
 ## Custom SNI / host
 
 - [ ] Custom SNI on your own server: connects, and Wireshark shows the new SNI

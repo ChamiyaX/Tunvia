@@ -145,6 +145,23 @@ pub fn is_windows_11() -> bool {
 mod tests {
     use super::*;
 
+    /// The same call as for RunOnce, but under a name and key that Windows never runs.
+    #[test]
+    fn writes_and_removes_a_registry_text() {
+        let key = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings\Connections";
+        let read = || {
+            let path = format!(r"HKCU\{key}");
+            let out =
+                std::process::Command::new("reg").args(["query", &path, "/v", "Tunvia test text"]).output().unwrap();
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let command = r#""C:\Program Files\Tunvia\tunvia.exe" --restore-proxy"#;
+        set_value(key, "Tunvia test text", Some(command)).unwrap();
+        assert!(read().contains(command), "{}", read());
+        set_value(key, "Tunvia test text", None).unwrap();
+        assert!(!read().contains("Tunvia"));
+    }
+
     #[test]
     fn encryption_round_trip() {
         let secret = b"vless://secret@server.example.com";

@@ -56,6 +56,9 @@ Some of those issues are old and may be fixed now. They are listed as failure mo
 - Automatic server choice, or pick one by hand
 - **Custom SNI / host** (required): saved host profiles, applied to one server or a whole subscription (6.6)
 - Routing: **Everything** or **Smart** (LAN and Sri Lankan sites go direct)
+- **Connection mode**: Proxy, System proxy or VPN (6.9)
+- **Edit** a server or a subscription by hand (6.8)
+- Live speed and the total of this connection. Nothing about traffic is stored
 - Block ads (off by default)
 - Tray icon, start with Windows, connect on start
 - Light and dark theme; English and Sinhala
@@ -66,7 +69,6 @@ Some of those issues are old and may be fixed now. They are listed as failure mo
 - Choose which apps use the VPN (`process_name` rules)
 - Clash YAML subscriptions
 - Kill switch (see 6.5; do not advertise one before it exists)
-- System proxy mode for PCs where TUN cannot work
 - WireGuard (an *endpoint* in sing-box, not an outbound)
 
 ### Not doing
@@ -349,6 +351,7 @@ One connect runs at a time. Pressing the button while starting cancels it. Every
 | `CoreBlocked` | File missing or access denied at start | Antivirus may have removed part of Tunvia. | Repair |
 | `ServiceMissing` | Pipe cannot be opened | Tunvia's helper isn't running. | Repair |
 | `CoreCrashed` | Three restarts failed | The connection keeps stopping. | Copy diagnostics |
+| `PortInUse` | The local proxy port cannot be opened (6.9) | Another program is using port N. | Open settings |
 
 Never turn off the user's hotspot or change the clock automatically.
 
@@ -584,6 +587,35 @@ Certificate checking is easier here than in sing-box. Do not use the public-key 
 
 ---
 
+### 6.8 Editing by hand
+
+A form with fields, never a raw config. It is built and checked in `tunvia-core::edit`.
+
+- The protocol of a server cannot be changed. Settings the form does not show are kept.
+- The window never receives an ID, a password or a subscription link. Those fields start empty, and empty means "keep the current one".
+- `Node.id` stays the same, so the choice, a custom host and later updates still find the server.
+- An edit survives a subscription update. The provider's version is kept beside it for **Undo my changes**. Adding the same link again also brings the original back.
+- A pin the app captured (6.6) is dropped with every edit and captured again.
+- An edit can keep `insecure` from the link, but can never turn it on.
+- A subscription can be renamed, and given a new link. The new link is saved only when it returns servers. `http://` asks first.
+
+### 6.9 Connection modes
+
+| Mode | What it does | Who uses the connection |
+|---|---|---|
+| VPN (default) | TUN adapter, as in 6.2 | Every program |
+| System proxy | Local proxy, and the app sets it as the Windows proxy of the current user | Browsers and programs that follow the Windows proxy |
+| Proxy | Local proxy only | Programs the user sets up |
+
+- The local proxy is one `mixed` inbound (HTTP and SOCKS) on **127.0.0.1**, port 2080 by default. It is never opened to the network. It has no password, because the Windows proxy cannot hold one, so any program on this PC can use it.
+- Without a TUN, the "other VPN" and "sharing" checks do not apply. Step 5 of 6.3 sends its second request through the local proxy.
+- The **app** sets the Windows proxy, because the service runs as SYSTEM and has no user settings.
+- The settings from before are saved (DPAPI) *before* anything changes. They return on disconnect, on any problem, on quit, and when the helper is lost. They are not restored over a proxy that somebody else has set since.
+- A `RunOnce` entry runs `tunvia.exe --restore-proxy` at the next sign-in, for a power cut or shutdown while connected. The uninstaller runs it too. It does nothing while the proxy still answers.
+- Neither proxy mode protects programs that ignore the proxy. The Home screen says who uses the connection.
+
+---
+
 ## 7. Security rules (must pass before any release)
 
 Earlier clients in this category shipped serious holes in exactly this part. CVE-2025-50505 let any local user pass a program path to an unauthenticated service, which then ran it with high privileges.
@@ -641,7 +673,7 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 
 - The window answers one question: *am I connected?*
 - One primary action on each screen.
-- No protocol names, ports or JSON outside "Server details".
+- No protocol names, ports or JSON outside "Server details", "Edit" and the address shown in Proxy mode.
 - Colour is never the only signal; each state also has words.
 
 ### Window
@@ -661,12 +693,19 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 │              Connected               │   20 px semibold
 │              00:42:10                │   13 px muted
 │                                      │
-│         ↓ 4.2 MB/s   ↑ 310 KB/s      │   only when connected
-│                                      │
+│ ┌────────────────┬─────────────────┐ │
+│ │   ↓ Download   │    ↑ Upload     │ │   only when connected
+│ │    4.2 MB/s    │    310 KB/s     │ │
+│ │ 1.2 GB in total│ 84 MB in total  │ │
+│ └────────────────┴─────────────────┘ │
 │ ┌──────────────────────────────────┐ │
 │ │ Singapore 2              48 ms › │ │   opens Servers
 │ │ Chosen automatically             │ │
 │ └──────────────────────────────────┘ │
+│ ┌───────────┬──────────────┬───────┐ │
+│ │   Proxy   │ System proxy │  VPN  │ │   6.9
+│ └───────────┴──────────────┴───────┘ │
+│        For every program on this PC  │
 │ ┌────────────────┬─────────────────┐ │
 │ │   Everything   │     Smart       │ │
 │ └────────────────┴─────────────────┘ │
@@ -702,6 +741,10 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 - **+** opens: Paste link, Scan QR image, Open file. If the clipboard holds a valid link, offer it first.
 - Test when the screen opens, 10 at a time. Do not reorder rows while results arrive.
 
+### Edit
+
+Open from **⋯ → Edit** on a server (a form) or a subscription heading (a dialog). See 6.8. A wrong value is explained under its own field. Edited servers show a small "Edited" label.
+
 ### Custom SNI / host
 
 Open from **⋯ → Custom SNI / host** on a server or on a subscription heading. Servers using one show a small "Custom host" label.
@@ -732,13 +775,13 @@ Open from **⋯ → Custom SNI / host** on a server or on a subscription heading
 | Group | Items |
 |---|---|
 | General | Start with Windows · Connect on start · Language · Theme |
-| Connection | Saved SNI hosts · Block ads · Smart mode explanation |
+| Connection | Saved SNI hosts · Local proxy port · Block ads · Smart mode explanation |
 | Troubleshooting | Compatibility mode (gVisor) · Strict routing · Copy diagnostics · Repair |
 | About | Version · Licences · Source code · Check for updates |
 
 ### Tray
 
-Different icon *shapes* for off, connecting, on and problem. Left click opens the window. Right click: Connect/Disconnect, server list (first 10), Everything/Smart, Quit. Quit disconnects first.
+Different icon *shapes* for off, connecting, on and problem. Left click opens the window. Right click: Connect/Disconnect, server list (first 10), Proxy/System proxy/VPN, Everything/Smart, Quit. Quit disconnects first.
 
 ### Design tokens
 
@@ -805,6 +848,8 @@ pub enum Request {
 }
 
 pub struct Options {
+    pub mode: ConnectionMode,   // Vpn | SystemProxy | Proxy
+    pub proxy_port: u16,        // 1024 or higher; loopback only
     pub route: RouteMode,       // Everything | Smart
     pub block_ads: bool,
     pub strict_route: bool,
@@ -814,7 +859,7 @@ pub struct Options {
 #[serde(tag = "type")]
 pub enum Event {
     State { state: State, attempt: u64 },
-    Traffic { up_bps: u64, down_bps: u64 },  // once per second
+    Traffic { up_bps: u64, down_bps: u64, up_total: u64, down_total: u64 },  // once per second
     Active { node_id: String, latency_ms: Option<u32> },
     Latency { node_id: String, ms: Option<u32> },
     NodeTest { node_id: String, result: NodeTestResult },
