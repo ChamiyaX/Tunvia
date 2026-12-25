@@ -117,6 +117,14 @@ try {
   check('undo brings the original back', await has('Local test'));
   await home();
 
+  // The window must paint its own background: dark text colours on nothing cannot be read.
+  await page.locator('header button').click();
+  for (const [theme, colour] of [['dark', 'rgb(17, 20, 21)'], ['light', 'rgb(246, 247, 247)']]) {
+    await page.locator('select').nth(1).selectOption(theme);
+    check(`the ${theme} theme paints its background`, await page.waitForFunction((c) => getComputedStyle(document.body).backgroundColor === c, colour, { timeout: 5000 }).then(() => true, () => false));
+  }
+  await home();
+
   // The two modes without a TUN. This build sets a made-up connection, never the PC's proxy.
   const proxyPort = await freePort();
   await page.locator('header button').click();

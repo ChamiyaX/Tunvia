@@ -678,7 +678,7 @@ Import what works and report the rest: **"Added 18 servers. 2 couldn't be read."
 
 ### Window
 
-400 × 640, resizable from 360 × 560. Native title bar, Mica background on Windows 11 and a solid colour on Windows 10. Closing the window keeps the app in the tray; explain this once.
+400 × 640, resizable from 360 × 560. Native title bar and a solid `--bg` background. No Mica: where Windows does not draw it (remote desktop, a VM, no graphics driver) the window is white, and the dark theme cannot be read. Closing the window keeps the app in the tray; explain this once.
 
 ### Home
 

@@ -5,9 +5,6 @@ import { App } from './App';
 import { chooseBackend } from './lib/backend';
 import './styles/tokens.css';
 
-// Set by the Rust side on Windows 11.
-if ('__MICA__' in window) document.documentElement.dataset.mica = 'true';
-
 void chooseBackend().then(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
 });

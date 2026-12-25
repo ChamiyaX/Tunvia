@@ -120,27 +120,6 @@ pub fn remove_connection(name: &str) {
     let _ = set_value(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings\Connections", name, None);
 }
 
-/// Mica exists from build 22000 (Windows 11).
-pub fn is_windows_11() -> bool {
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
-    let mut buffer = [0u16; 32];
-    let mut size = std::mem::size_of_val(&buffer) as u32;
-    // SAFETY: the size given is the size of the buffer in bytes.
-    let code = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").as_ptr(),
-            wide("CurrentBuildNumber").as_ptr(),
-            RRF_RT_REG_SZ,
-            null_mut(),
-            buffer.as_mut_ptr().cast(),
-            &mut size,
-        )
-    };
-    let text = String::from_utf16_lossy(&buffer);
-    code == 0 && text.trim_end_matches('\0').parse::<u32>().is_ok_and(|b| b >= 22_000)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

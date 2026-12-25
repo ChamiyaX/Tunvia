@@ -14,8 +14,7 @@ use app::App;
 use std::time::Duration;
 use store::{Store, Theme};
 use sysproxy::SystemProxy;
-use tauri::utils::config::WindowEffectsConfig;
-use tauri::window::Effect;
+use tauri::window::Color;
 use tauri::{AppHandle, DragDropEvent, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
@@ -44,6 +43,13 @@ pub fn apply_theme(handle: &AppHandle, theme: Theme) {
     };
     if let Some(w) = handle.get_webview_window("main") {
         let _ = w.set_theme(theme);
+        // --bg in tokens.css, shown until the page has drawn itself.
+        let dark = theme.or_else(|| w.theme().ok()) == Some(tauri::Theme::Dark);
+        let _ = w.set_background_color(Some(if dark {
+            Color(0x11, 0x14, 0x15, 255)
+        } else {
+            Color(0xf6, 0xf7, 0xf7, 255)
+        }));
     }
 }
 
@@ -67,8 +73,7 @@ pub fn quit(handle: &AppHandle) {
 }
 
 fn create_window(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
-    let mica = os::is_windows_11();
-    let mut builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::default())
+    let builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::default())
         .title("Tunvia")
         .inner_size(400.0, 640.0)
         .min_inner_size(360.0, 560.0)
@@ -77,12 +82,6 @@ fn create_window(handle: &AppHandle, visible: bool) -> tauri::Result<()> {
             // The window only ever shows our own page.
             matches!(url.host_str(), Some("tauri.localhost")) || url.scheme() == "tauri" || cfg!(debug_assertions)
         });
-    if mica {
-        builder = builder
-            .transparent(true)
-            .effects(WindowEffectsConfig { effects: vec![Effect::Mica], ..Default::default() })
-            .initialization_script("window.__MICA__ = true;");
-    }
     let window = builder.build()?;
     let owned = handle.clone();
     window.on_window_event(move |event| match event {

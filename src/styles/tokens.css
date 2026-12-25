@@ -64,10 +64,6 @@ body {
   user-select: none;
   overflow: hidden;
 }
-/* Windows 11 draws Mica behind the window. */
-[data-mica='true'] body {
-  background: transparent;
-}
 :lang(si) body,
 body:lang(si) {
   line-height: 1.6;

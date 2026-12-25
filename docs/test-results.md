@@ -22,3 +22,7 @@ Found and fixed: choosing Cancel at "Tunvia is running" left the helper stopped.
 silent install that was not allowed to close the app, which stops at the same place.
 
 Memory after connecting: app 6 MB, service 4 MB, sing-box 82 MB. CPU while idle: 0%.
+
+Found and fixed: in the VM the dark theme was light text on a white window, because the page left
+its background to Mica and Windows did not draw it. The page now paints its own background. Checked
+from pictures of the real window: dark, light, and System with a dark Windows.
