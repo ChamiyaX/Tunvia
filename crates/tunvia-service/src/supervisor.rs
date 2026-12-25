@@ -19,6 +19,8 @@ use tunvia_core::problem::{clock_is_wrong, ProblemKind};
 
 const CHECK_HOST: &str = "cp.cloudflare.com";
 const CHECK_URL: &str = "https://cp.cloudflare.com/generate_204";
+/// SPEC 6.3: a dead server must be reported within 15 seconds.
+const AUTOMATIC_LIMIT: Duration = Duration::from_secs(11);
 const SETTLE: Duration = Duration::from_secs(2);
 
 pub enum Command {
@@ -498,7 +500,7 @@ async fn connect(env: &Env, plan: &Plan, shared: &Arc<Shared>, attempt: u64) -> 
     let selected = plan.selected.as_deref();
     let core = Running::start(env, &env.data_dir, &nodes, selected, kind, &shared.log, None).await?;
     shared.set(attempt, State::Checking);
-    if let Err(kind) = verify(&core.api, env.tun, selected.is_none()).await {
+    if let Err(kind) = verify(&core.api, env.tun, selected.is_none() && nodes.len() > 1).await {
         // Never leave a dead tunnel up. The clock can only be checked without it.
         core.stop().await;
         if kind == ProblemKind::ServerUnreachable && local_clock_is_wrong().await {
@@ -512,10 +514,22 @@ async fn connect(env: &Env, plan: &Plan, shared: &Arc<Shared>, attempt: u64) -> 
 
 /// Step 5: a request through the server, then a normal one that must travel through the TUN.
 async fn verify(api: &crate::core_api::Api, tun: bool, automatic: bool) -> Result<(), ProblemKind> {
-    if automatic {
-        api.test_group("auto", 5000).await;
-    }
-    if api.delay("proxy", 5000).await.is_none() {
+    let answers = async {
+        if automatic {
+            api.test_group("auto", 5000).await;
+        }
+        while api.delay("proxy", 5000).await.is_none() {
+            if !automatic {
+                return false;
+            }
+            // The core tests the group by itself when it starts, and then answers our request at
+            // once without results. On slow internet the first server is still the chosen one.
+            sleep(Duration::from_millis(500)).await;
+            api.test_group("auto", 5000).await;
+        }
+        true
+    };
+    if !tokio::time::timeout(AUTOMATIC_LIMIT, answers).await.unwrap_or(false) {
         return Err(ProblemKind::ServerUnreachable);
     }
     if !tun {

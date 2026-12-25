@@ -95,8 +95,19 @@ impl Lab {
         let reality = run(&sing, &["generate", "reality-keypair"]);
         let field = |k: &str| reality.lines().find_map(|l| l.strip_prefix(k)).unwrap().trim().to_owned();
 
-        let held: Vec<_> = (0..11).map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-        let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
+        // Windows reserves some ports for UDP only, so each port must be free for both.
+        let (mut held, mut rejected) = (vec![], vec![]);
+        while held.len() < 11 {
+            let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = tcp.local_addr().unwrap().port();
+            let udp = std::net::UdpSocket::bind(("127.0.0.1", port)).ok();
+            held.push((tcp, udp, port));
+            if held.last().unwrap().1.is_none() {
+                rejected.extend(held.pop());
+            }
+        }
+        let ports: Vec<u16> = held.iter().map(|h| h.2).collect();
+        drop(rejected);
         drop(held);
         let tls = json!({ "enabled": true, "certificate": cert.lines().collect::<Vec<_>>(), "key": key.lines().collect::<Vec<_>>() });
         let tls_h3 = {
